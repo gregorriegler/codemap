@@ -26,6 +26,9 @@ MONO = "Courier New,monospace"
 COLORS = {"keyword": "#cf222e", "builtin": "#0550ae", "string": "#0a3069",
           "comment": "#6e7781", "number": "#0550ae", "focus": "#8250df"}
 
+# status -> (line color, fill color): what a step of a refactoring does to a thing
+STATUS = {"new": ("#1a7f37", "#dafbe1"), "changed": ("#9a6700", "#fff8c5"), "gone": ("#cf222e", "#ffebe9")}
+
 # kind -> draw.io style. "has" and "owns" put the diamond at the owner (the start).
 ARROWS = {
     "uses":       "endArrow=open;endSize=10;",
@@ -136,12 +139,12 @@ class Picture:
         """`root` is the folder that `file=` paths in code boxes are relative to."""
         self.title, self.subtitle, self.root = title, subtitle, root
         self.things, self.top, self.arrows, self._ids = [], [], [], set()
-        self._row = 0
+        self._row, self._marked = 0, False
 
     # -- boxes: code box, plain box, class box, area
 
     def code(self, title, role="", file=None, lines=None, text=None, inside=None,
-             focus=None, mark=(), numbers=True, fill="#ffffff"):
+             focus=None, mark=(), numbers=True, fill="#ffffff", width=None):
         """A box that shows code under a title and a one-line role.
 
         file, lines   read lines (first, last), counted from 1, from a file under root
@@ -178,7 +181,7 @@ class Picture:
         label = (_head(title, sub, border=True) +
                  '<div style="font-family:%s;font-size:12px;padding-top:4px">%s</div>' % (MONO, "".join(rows)))
         w = max(max(len(l) for l in code) + gutter, 10) * CHAR_W + 28
-        w = max(w, _text_w(title, 8.6), _text_w(sub, 6.4))
+        w = max(w, _text_w(title, 8.6), _text_w(sub, 6.4), width or 0)
         h = HEAD_H + len(code) * ROW_H + 12
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
@@ -245,14 +248,14 @@ class Picture:
         style = "text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;spacing=0;overflow=hidden;"
         return self._add(parts[0][:30], label, style, max(len(l) for l in parts) * 7 + 24, len(parts) * 18 + 14, inside)
 
-    def box(self, title, role="", inside=None, fill="#ffffff", stereotype=None):
+    def box(self, title, role="", inside=None, fill="#ffffff", stereotype=None, width=None):
         """An object with a name and its role in one line, without code.
         `stereotype` adds a UML marker such as "interface" or "protocol"."""
         head = "«%s»<br>" % html.escape(stereotype) if stereotype else ""
         label = ('<div style="padding:8px 10px;font-family:Helvetica">%s<b style="font-size:14px">%s</b>%s</div>'
                  % (head, html.escape(title),
                     '<br><span style="color:#555;font-size:12px">%s</span>' % html.escape(role) if role else ""))
-        w = max(_text_w(title, 8.6), _text_w(role, 6.4), 120)
+        w = max(_text_w(title, 8.6), _text_w(role, 6.4), 120, width or 0)
         h = 36 + (18 if role else 0) + (18 if stereotype else 0)
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
@@ -290,13 +293,22 @@ class Picture:
         t.direction, t.is_area, t.min_w = direction, True, t.w
         return t
 
+    def mark(self, things, status):
+        """Color boxes for one step of a refactoring: status is "new", "changed" or "gone".
+        `things` is one box or a list of boxes. Arrows take status= directly."""
+        line, fill = STATUS[status]
+        for t in things if isinstance(things, (list, tuple)) else [things]:
+            t.style = re.sub(r"fillColor=[^;]*;|strokeColor=[^;]*;", "", t.style)
+            t.style += "fillColor=%s;strokeColor=%s;strokeWidth=3;%s" % (fill, line, "dashed=1;" if status == "gone" else "")
+        self._marked = True
+
     def new_row(self):
         """Start a new row: the next areas and loose boxes go below the current ones."""
         self._row += 1
 
     # -- helper 4: arrow
 
-    def arrow(self, source, target, label="", kind="uses", color=None):
+    def arrow(self, source, target, label="", kind="uses", color=None, status=None):
         """An arrow from one box or area to another.
 
         kind: uses (solid, open head), depends (dashed, open head), inherits (solid,
@@ -305,24 +317,37 @@ class Picture:
         """
         if kind not in ARROWS:
             raise ValueError("kind must be one of: " + ", ".join(ARROWS))
-        self.arrows.append({"s": source, "t": target, "label": label, "kind": kind, "color": color})
+        if status:
+            color, self._marked = STATUS[status][0], True
+        self.arrows.append({"s": source, "t": target, "label": label, "kind": kind, "color": color,
+                            "bold": bool(status)})
 
     # -- helper 5: save
 
     def save(self, path):
         """Lay everything out and write an uncompressed .drawio file."""
+        routes = self._routes()
+        mxfile = ET.Element("mxfile", host="codemap")
+        self._diagram(mxfile, "map", self.title[:40] or "Map", routes)
+        ET.indent(mxfile)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(ET.tostring(mxfile, encoding="unicode"))
+        return path
+
+    def _routes(self):
         lanes = self._layout({})
         routes = self._route()
-        if any(r["lane"] is not None for r in routes):
-            need = {}
-            for r in routes:
-                if r["lane"] is not None:
-                    need[r["row"]] = need.get(r["row"], 0) + 1
-            if need != lanes:
-                self._layout(need)
-                routes = self._route()
-        mxfile = ET.Element("mxfile", host="codemap")
-        diagram = ET.SubElement(mxfile, "diagram", id="map", name=self.title[:40] or "Map")
+        need = {}
+        for r in routes:
+            if r["lane"] is not None:
+                need[r["row"]] = need.get(r["row"], 0) + 1
+        if need != lanes:
+            self._layout(need)
+            routes = self._route()
+        return routes
+
+    def _diagram(self, mxfile, page_id, page_name, routes):
+        diagram = ET.SubElement(mxfile, "diagram", id=page_id, name=page_name)
         model = ET.SubElement(diagram, "mxGraphModel", dx="1600", dy="900", grid="1", gridSize="10", guides="1",
                               tooltips="1", connect="1", arrows="1", fold="1", page="0", pageScale="1",
                               math="0", shadow="0")
@@ -332,8 +357,13 @@ class Picture:
         head = '<b style="font-size:24px">%s</b>' % html.escape(self.title)
         if self.subtitle:
             head += '<br><span style="color:#555;font-size:14px">%s</span>' % html.escape(self.subtitle)
+        if self._marked:
+            head += ('<br><span style="font-size:13px"><span style="color:%s">&#9632; new in this step</span>'
+                     ' &nbsp; <span style="color:%s">&#9632; changes in this step</span>'
+                     ' &nbsp; <span style="color:%s">&#9632; goes away in this step</span></span>'
+                     % (STATUS["new"][0], STATUS["changed"][0], STATUS["gone"][0]))
         _cell(root, "title", head, "text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;",
-              40, 30, max(600, _text_w(self.subtitle, 7.5), _text_w(self.title, 14)), 70)
+              40, 20, max(600, _text_w(self.subtitle, 7.5), _text_w(self.title, 14)), 90)
         for t in self.things:
             _cell(root, t.id, t.label, t.style, t.x, t.y, t.w, t.h, parent=t.parent.id if t.parent else "1")
         for i, r in enumerate(routes):
@@ -343,6 +373,8 @@ class Picture:
                      "exitX=%.3f;exitY=%.3f;exitDx=0;exitDy=0;entryX=%.3f;entryY=%.3f;entryDx=0;entryDy=0;" % r["ports"])
             if a["color"]:
                 style += "strokeColor=%s;fontColor=%s;" % (a["color"], a["color"])
+            if a.get("bold"):
+                style += "strokeWidth=3;"
             e = ET.SubElement(root, "mxCell", id="arrow-%d" % (i + 1), value=a["label"], style=style, edge="1",
                               parent="1", source=a["s"].id, target=a["t"].id)
             g = ET.SubElement(e, "mxGeometry", relative="1")
@@ -352,10 +384,6 @@ class Picture:
                 arr.set("as", "points")
                 for x, y in r["points"]:
                     ET.SubElement(arr, "mxPoint", x="%d" % x, y="%d" % y)
-        ET.indent(mxfile)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(ET.tostring(mxfile, encoding="unicode"))
-        return path
 
     # -- inside
 
@@ -453,14 +481,15 @@ class Picture:
             sx1, sy1, sx2, sy2 = s.rect
             tx1, ty1, tx2, ty2 = t.rect
             lane = None
+            room = len(a["label"]) * 6.6 + 24 if a["label"] else 0   # a label needs this much space between boxes
             row = s.row
             if s.row != t.row:
                 # between rows: through a lane in the gap under the upper row
                 sides, lane = (("bottom", "top") if s.row < t.row else ("top", "bottom")), True
                 row = min(s.row, t.row)
-            elif tx1 >= sx2 and not self._blocked(s, t):
+            elif tx1 >= sx2 and not self._blocked(s, t) and tx1 - sx2 >= room:
                 sides = ("right", "left")
-            elif sx1 >= tx2 and not self._blocked(s, t):
+            elif sx1 >= tx2 and not self._blocked(s, t) and sx1 - tx2 >= room:
                 sides = ("left", "right")
             elif ty1 >= sy2 and not self._blocked(s, t):
                 sides = ("bottom", "top")
@@ -660,6 +689,40 @@ class Sequence:
             by = max(top + a["y"] - 16, cursor)
             cursor = by + b.h + 24
             _cell(root, "aside-%d" % k, b.label, b.style, aside_x, by, b.w, b.h)
+        ET.indent(mxfile)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(ET.tostring(mxfile, encoding="unicode"))
+        return path
+
+
+# ---------------------------------------------------------------- several pages
+
+class Book:
+    """Several pictures in one file, one per page, shown as tabs in the editor.
+    Use it for the steps of a refactoring: "Today", one page per small step, "Target".
+
+        book = Book(root=".")
+        today = book.page("Today", "six places name the events")      # a Picture
+        ...
+        step = book.page("Step 1: bus delivers to base-class handlers")
+        step.mark(bus, "changed")
+        book.save("plan.drawio")
+
+    Make the same boxes in the same order on every page, so they keep their
+    place and their ids from page to page.
+    """
+    def __init__(self, root="."):
+        self.root, self.pages = root, []
+
+    def page(self, title, subtitle=""):
+        p = Picture(title, subtitle, root=self.root)
+        self.pages.append(p)
+        return p
+
+    def save(self, path):
+        mxfile = ET.Element("mxfile", host="codemap")
+        for i, p in enumerate(self.pages, 1):
+            p._diagram(mxfile, "page-%d" % i, p.title[:40], p._routes())
         ET.indent(mxfile)
         with open(path, "w", encoding="utf-8") as f:
             f.write(ET.tostring(mxfile, encoding="unicode"))

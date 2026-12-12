@@ -131,6 +131,26 @@ For an order of events, use `Sequence` from the same file:
 `s.code(...)` and `s.note(text)` attach to the step made just before them and
 appear in a column on the right, marked with that step's number.
 
+For a refactoring, draw the steps as a flip book with `Book`: one page per
+small step, from "Today" to "Target". The user flips through the tabs at the
+bottom of the editor.
+
+    from draw import Book
+    book = Book(root=".")
+    for title, sub in pages:
+        p = book.page(title, sub)          # a Picture; use all the helpers above
+        ...
+        p.mark(box, "changed")             # "new", "changed" or "gone" in this step
+        p.arrow(a, b, "names 12", "depends", status="gone")
+    book.save("/tmp/plan.drawio")
+
+Rules for a flip book: every step is small and leaves the system working.
+Make the same boxes in the same order on every page and give them a fixed
+`width=`, so that nothing jumps when flipping. A thing that goes away is red
+on the page of its step and absent afterwards. Put open decisions and
+behavior changes of a step in a `p.note(...)` on that page.
+`examples/refactoring_steps.py` shows the pattern.
+
 Use the helpers for the first draft only. After the user has saved a version,
 edit their file directly (step 6): plain `mxCell` XML, uncompressed, their
 ids and positions kept. Useful styles when editing by hand: a note is
