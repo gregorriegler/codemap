@@ -368,8 +368,11 @@ class Picture:
             sx1, sy1, sx2, sy2 = s.rect
             tx1, ty1, tx2, ty2 = t.rect
             lane = None
+            row = s.row
             if s.row != t.row:
-                sides = ("bottom", "top") if sy1 < ty1 else ("top", "bottom")
+                # between rows: through a lane in the gap under the upper row
+                sides, lane = (("bottom", "top") if s.row < t.row else ("top", "bottom")), True
+                row = min(s.row, t.row)
             elif tx1 >= sx2 and not self._blocked(s, t):
                 sides = ("right", "left")
             elif sx1 >= tx2 and not self._blocked(s, t):
@@ -380,7 +383,7 @@ class Picture:
                 sides = ("top", "bottom")
             else:
                 sides, lane = ("bottom", "bottom"), True
-            plans.append({"arrow": a, "sides": sides, "lane": lane, "row": s.row})
+            plans.append({"arrow": a, "sides": sides, "lane": lane, "row": row})
         # spread the arrows that share a side of a box, ordered by where the other end is
         slots = {}
         for p in plans:
@@ -396,22 +399,25 @@ class Picture:
         def port(p, end, side):
             f = frac[(id(p), end.id, side)]
             return {"left": (0, f), "right": (1, f), "top": (f, 0), "bottom": (f, 1)}[side]
-        lane_no = {}
         for p in plans:
             a = p["arrow"]
-            s, t = a["s"], a["t"]
-            ex, ey = port(p, s, p["sides"][0])
-            nx, ny = port(p, t, p["sides"][1])
+            ex, ey = port(p, a["s"], p["sides"][0])
+            nx, ny = port(p, a["t"], p["sides"][1])
             p["ports"], p["points"] = (ex, ey, nx, ny), []
+            p["xs"] = (a["s"].ax + ex * a["s"].w, a["t"].ax + nx * a["t"].w)
+        # every lane arrow in a gap gets a height of its own; short spans run closest to the row
+        gaps = {}
+        for p in plans:
             if p["lane"]:
-                k = lane_no.get(p["row"], 0)
-                lane_no[p["row"]] = k + 1
-                p["lane"] = k
-                bottom = max(x.ay + x.h for x in self.top if x.row == p["row"])
-                y = bottom + 34 + k * LANE_H
-                p["points"] = [(s.ax + ex * s.w, y), (t.ax + nx * t.w, y)]
+                gaps.setdefault(p["row"], []).append(p)
             else:
                 p["lane"] = None
+        for row, users in gaps.items():
+            bottom = max(x.ay + x.h for x in self.top if x.row == row)
+            users.sort(key=lambda p: abs(p["xs"][0] - p["xs"][1]))
+            for k, p in enumerate(users):
+                y = bottom + 34 + k * LANE_H
+                p["lane"], p["points"] = k, [(p["xs"][0], y), (p["xs"][1], y)]
         return plans
 
 def _head(title, sub, border=False):
