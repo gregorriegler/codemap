@@ -38,8 +38,8 @@ The tool is `skills/codemap/scripts/codemap.py`. Called `codemap.py` below.
 
 ## Drawing helpers
 
-`skills/codemap/scripts/draw.py` has five helpers for a first draft: code box,
-plain box, area, arrow and save. The skill's SKILL.md shows how they are used.
+`skills/codemap/scripts/draw.py` has helpers for a first draft: code box,
+plain box, class box, area, arrow and save. The skill's SKILL.md shows how they are used.
 
 ## The editor
 

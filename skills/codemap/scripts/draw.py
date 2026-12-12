@@ -138,7 +138,7 @@ class Picture:
         self.things, self.top, self.arrows, self._ids = [], [], [], set()
         self._row = 0
 
-    # -- helpers 1 to 3: code box, plain box, area
+    # -- boxes: code box, plain box, class box, area
 
     def code(self, title, role="", file=None, lines=None, text=None, inside=None,
              focus=None, mark=(), numbers=True, fill="#ffffff"):
@@ -196,6 +196,28 @@ class Picture:
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
         return self._add(title, label, style, w, h, inside)
+
+    def cls(self, name, fields=(), methods=(), inside=None, stereotype=None, abstract=False, fill="#ffffff"):
+        """A UML class box: name, fields, methods, with divider lines.
+        Write members as UML text, such as "- handlers: dict" or "+ publish(event)".
+        `stereotype` is for example "interface" or "protocol"; `abstract` sets the name in italics."""
+        title = html.escape(name)
+        if abstract:
+            title = "<i>%s</i>" % title
+        head = ('<div style="padding:6px 10px;text-align:center;font-family:Helvetica">%s<b style="font-size:14px">%s</b></div>'
+                % ('<span style="font-size:12px">«%s»</span><br>' % html.escape(stereotype) if stereotype else "", title))
+        def part(members):
+            rows = "".join('<div style="height:%dpx;line-height:%dpx;white-space:pre">%s</div>'
+                           % (ROW_H, ROW_H, html.escape(m)) for m in members)
+            return ('<div style="border-top:1px solid #343a40;padding:4px 10px;min-height:8px;'
+                    'font-family:Helvetica;font-size:12px">%s</div>' % rows)
+        label = head + part(fields) + part(methods)
+        longest = max([len(m) for m in list(fields) + list(methods)] or [0])
+        w = max(longest * 6.1 + 26, _text_w(name, 8.6), _text_w(stereotype and stereotype + "  ", 6.6), 140)
+        h = (32 + (15 if stereotype else 0) + 2 * 9 + max(len(fields) * ROW_H, 8) + max(len(methods) * ROW_H, 8) + 4)
+        style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
+                 "fillColor=%s;strokeColor=#343a40;" % fill)
+        return self._add(name, label, style, w, h, inside)
 
     def area(self, name, note="", direction="row", inside=None):
         """A named container, such as a layer or a package. Make it once and put
@@ -284,6 +306,8 @@ class Picture:
         self._ids.add(id)
         t = Thing(id, label, style, round(w), round(h), inside)
         t.is_area = False
+        if "swimlane" not in style:
+            t.label = '<div style="width:%dpx;box-sizing:border-box">%s</div>' % (t.w, label)
         if inside is not None:
             if not getattr(inside, "is_area", False):
                 raise ValueError("inside= must be an area")
@@ -408,6 +432,12 @@ class Picture:
         # every lane arrow in a gap gets a height of its own; short spans run closest to the row
         gaps = {}
         for p in plans:
+            s, t = p["arrow"]["s"], p["arrow"]["t"]
+            sx = p["xs"][0]
+            if p["lane"] and s.row != t.row and abs(sx - p["xs"][1]) < 60 and t.ax + 12 <= sx <= t.ax + t.w - 12:
+                ex, ey, nx, ny = p["ports"]          # nearly above each other: one straight line
+                p["ports"], p["lane"] = (ex, ey, (sx - t.ax) / t.w, ny), None
+                continue
             if p["lane"]:
                 gaps.setdefault(p["row"], []).append(p)
             else:

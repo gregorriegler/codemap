@@ -5,6 +5,9 @@ description: Discuss code design with the user through an editable picture. Use 
 
 # codemap: talk about code through a picture
 
+The picture is called a **code map**: drawn for one question, showing real
+code as evidence, with whatever boxes and arrows that question needs.
+
 You draw a draw.io picture of the code. The user edits it in the draw.io editor
 in their browser and saves. You read what they changed and answer with a new
 picture. Repeat until you both agree. Every save, yours or theirs, becomes a
@@ -82,7 +85,7 @@ ask for it.
     p.arrow(store, proto, "implements", kind="implements")
     p.save("/tmp/event-flow.drawio")
 
-The five helpers:
+The helpers:
 
 - `p.code(title, role, file=, lines=(first, last), inside=)` is a box with real
   code and line numbers. `text=` takes code you supply instead of a file.
@@ -90,6 +93,10 @@ The five helpers:
   name at a time, shown in purple). `mark=` is a tuple of line numbers to
   give a yellow background.
 - `p.box(title, role, inside=, stereotype=)` is an object without code.
+- `p.cls(name, fields, methods, inside=, stereotype=, abstract=)` is a UML
+  class box with divider lines. Members are UML text such as
+  `"- _handlers: dict"` or `"+ publish(event)"`. Use it when the user asks
+  for a class diagram; in a code map prefer boxes with real code.
 - `p.area(name, note=, direction="row"|"column")` is a container. Make each
   area once.
 - `p.arrow(source, target, label, kind=)` with kind `uses`, `depends`,
