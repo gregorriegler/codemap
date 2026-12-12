@@ -713,6 +713,12 @@ def cmd_put(args, store):
     entry = store.add(xml, "claude", note=args.message or "")
     store.set_seen(entry["version"])
     print("Saved as v%03d: %s" % (entry["version"], store.file(entry["version"])))
+    if args.script:
+        import shutil
+        kept = store.file(entry["version"], "py")
+        shutil.copyfile(args.script, kept)
+        os.chmod(kept, 0o444)
+        print("Script kept as: %s" % kept)
     info, started = ensure_server(args, store)
     show(info, started, args)
 
@@ -790,6 +796,7 @@ def main():
 
     p = sub.add_parser("put", help="add a picture as the next version and show it"); server_opts(p)
     p.add_argument("file"); p.add_argument("-m", "--message", help="a short note about this version")
+    p.add_argument("--script", help="the script that drew this picture; a copy is kept next to the version")
     p.set_defaults(fn=cmd_put)
     p = sub.add_parser("wait", help="block until the person saves, then say what changed"); server_opts(p)
     p.add_argument("--timeout", type=int, default=540, help="seconds to wait (default 540)")

@@ -22,9 +22,10 @@ nothing else. Run it from the root of the user's project, so versions land in
 1. Read the code that the user's question is about.
 2. Draw the picture with the helpers (see "Drawing"). Save the `.drawio` file
    to a scratch path, not into `.codemap/`.
-3. `codemap put <file> -m "<one line on what this version shows>"`
-   This stores the next version and opens the editor in the user's browser.
-   A tab that is already open switches to the new version by itself.
+3. `codemap put <file> -m "<one line on what this version shows>" --script <your script>`
+   This stores the next version, keeps a copy of the script beside it
+   (`.codemap/v003.py`), and opens the editor in the user's browser. A tab
+   that is already open switches to the new version by itself.
 4. Tell the user in one or two lines what the picture shows and that you are
    waiting for their save. Then run `codemap wait --timeout 540`, with a shell
    timeout of at least 10 minutes. Exit code 3 means no save yet: run it again.
@@ -32,11 +33,17 @@ nothing else. Run it from the root of the user's project, so versions land in
 5. When `wait` returns, read its change list, then look at the PNG it names.
    Freehand strokes, strike-throughs and hand-drawn arrows only make sense in
    the PNG. Say back in plain words what you understood from their changes.
-6. To answer with a picture, copy their latest version file, edit the copy,
-   and `put` it again. Keep their cell ids, positions and sizes. Do not
-   regenerate the layout: they arranged it on purpose.
-7. When you agree, the last version is the reference. Use it as the target
-   for a refactor, or put its PNG into a specification.
+6. The user's version is a message to you, not the next draft. They move a
+   box, rename a class or method, delete something, or draw on the picture by
+   hand to show what they want. Do not edit their file. Take the script of
+   your last version, change it to carry what they meant, and draw a clean
+   new picture: a rename becomes the new name, a deletion is left out, a
+   hand-drawn arrow becomes a real arrow, a box moved into another area is
+   made inside that area. Leave their scribbles out of your redraw. If a
+   change can be read in more than one way, say how you read it.
+7. `put` the redraw. Repeat from step 4 until the user says you agree.
+8. When you agree, the last version is the reference. Use it as the target
+   for a refactoring, or put its PNG into a specification.
 
 Other commands: `codemap log`, `codemap diff <old> <new>`, `codemap open`,
 `codemap stop`. Never edit or delete files in `.codemap/`.
@@ -151,12 +158,8 @@ on the page of its step and absent afterwards. Put open decisions and
 behavior changes of a step in a `p.note(...)` on that page.
 `examples/refactoring_steps.py` shows the pattern.
 
-Use the helpers for the first draft only. After the user has saved a version,
-edit their file directly (step 6): plain `mxCell` XML, uncompressed, their
-ids and positions kept. Useful styles when editing by hand: a note is
-`text;html=1;`, a suggested change is a red arrow `strokeColor=#cf222e;`,
-UML arrowheads are `endArrow=block;endFill=0` (inherits),
-`startArrow=diamondThin;startFill=0|1` (has, owns), `dashed=1` (depends, implements).
+Every picture you put comes from a script. Keep the script small and plain,
+because the next round starts by changing it.
 
 ## The editor
 
