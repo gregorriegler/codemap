@@ -667,7 +667,7 @@ class Picture:
 
 def _row_y(i):
     """Height of the middle of row i inside a box with a head and rows."""
-    return HEAD_H + 4 + i * ROW_H + ROW_H / 2
+    return HEAD_H + 4 + i * ROW_H + ROW_H / 2 + 4      # the text sits a little below the middle of its row
 
 def _facing(me, other, from_right_edge):
     """The side of `me` that an arrow to `other` should use. With from_right_edge,
