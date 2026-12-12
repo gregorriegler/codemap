@@ -1,45 +1,115 @@
+<p align="center"><img src="docs/logo.svg" width="120" alt="codemap logo"></p>
+
 # codemap
 
-Talk about code through a picture. Claude draws a draw.io picture, you edit it
-in the draw.io editor in your browser, and Claude reads back what you changed.
-Every save, yours or Claude's, becomes a new numbered version that is never
-overwritten.
+Talk with a coding agent about code through a picture.
 
-Needs Python 3.8 or newer. Nothing else to install.
+You describe a problem. The agent reads the code and draws a **code map**: a
+picture made for that one question, with real code in it. The picture opens
+in the draw.io editor in your browser. You move a box, rename something,
+delete something, or scribble on it, and save. The agent sees what you
+changed and answers with a new picture. When you both agree, the picture is
+the target for a refactoring or goes into a specification.
 
-## Install as a Claude Code skill
+Every save, yours or the agent's, becomes a new numbered version that is
+never overwritten. You can step back and forward through them in the editor.
+
+![A code map: class boxes and real code in one picture](docs/code-map.png)
+
+## Why
+
+An agent can read a codebase much faster than you can. But a wall of text
+about the code does not let you *see* a design. A picture does, if it shows
+the right things and little else. codemap is the loop around that picture:
+the agent draws, you react on the picture itself, the agent redraws.
+
+A code map is not a class diagram or a component diagram. It is drawn for one
+question and may mix whatever that question needs: objects with their role,
+real code with line numbers, UML arrows, lists side by side, a sequence, or
+the steps of a refactoring.
+
+## Install
+
+Needs Python 3.8 or newer and a browser. Pygments is used for code colors if
+it is installed; without it a simpler built-in colorer is used.
+
+As a Claude Code skill:
 
     git clone https://github.com/gregorriegler/codemap
     mkdir -p ~/.claude/skills
     ln -s "$PWD/codemap/skills/codemap" ~/.claude/skills/codemap
 
-Then, in any project, ask Claude Code to "draw" or "map" some part of the code,
-or type `/codemap`. Claude draws, the editor opens in your browser, you edit
-and save, and Claude sees what you changed.
+Then, in any project, ask Claude Code to "draw" or "map" some part of the
+code, or type `/codemap`.
+
+## How the loop works
+
+1. The agent reads the code and writes a short script that draws the picture.
+2. `codemap.py put` stores it as the next version in `.codemap/` and opens
+   the editor. A tab that is already open switches to the new version.
+3. `codemap.py wait` blocks until you press Save.
+4. On your save, the agent gets a list of what changed in plain words
+   (added, removed, moved, renamed, reconnected) and a PNG of your version,
+   so it also sees what you drew by hand.
+5. The agent treats your version as a message. It changes its script and
+   draws a clean new picture. Repeat.
+
+The versions in `.codemap/`:
+
+    v001.drawio  v001.py        the agent's picture and the script that drew it
+    v002.drawio  v002.png       your edit and a picture of it
+    v003.drawio  v003.py        the agent's answer
+    log.jsonl                   who saved what, and when
+
+## What it can draw
+
+**Aligned lists.** Similar places side by side, the same item on the same row,
+a hatched gap where one place lacks it. Every row is the real line with its
+line number.
+
+![Aligned lists](docs/aligned-lists.png)
+
+**A sequence.** Numbered steps between participants, with the code behind a
+step next to it.
+
+![A sequence](docs/sequence.png)
+
+**A refactoring as a flip book.** One page per small step, from "Today" to
+"Target". What a step touches is colored.
+
+![One step of a refactoring](docs/refactoring-step.png)
 
 ## Commands
 
-The tool is `skills/codemap/scripts/codemap.py`. Called `codemap.py` below.
+The tool is `skills/codemap/scripts/codemap.py`.
 
-    python3 codemap.py put picture.drawio -m "first draft"
-        Adds the picture as the next version (.codemap/v001.drawio, v002, ...),
-        starts a small local server and opens the editor in your browser.
-        A tab that is already open switches to the new version by itself.
-
-    python3 codemap.py wait
-        Blocks until you press Save in the editor. Then prints the new
-        version's file, a PNG of it, and what changed in plain words:
-        added, removed, moved, relabeled, reconnected.
-
-    python3 codemap.py diff 1 3      what changed between two versions
-    python3 codemap.py log           list all versions
-    python3 codemap.py open          open the editor again
-    python3 codemap.py stop          stop the local server
+    codemap.py put picture.drawio -m "note" --script draw_it.py
+    codemap.py wait              block until the person saves, then report
+    codemap.py diff 1 3          what changed between two versions
+    codemap.py log               list all versions
+    codemap.py open              open the editor again
+    codemap.py stop              stop the local server
 
 ## Drawing helpers
 
-`skills/codemap/scripts/draw.py` has helpers for a first draft: code box,
-plain box, class box, area, arrow and save. The skill's SKILL.md shows how they are used.
+`skills/codemap/scripts/draw.py` turns a short script into a draw.io file.
+
+| Helper | What it makes |
+| --- | --- |
+| `p.code(...)` | a box with real code from a file, with line numbers |
+| `p.aligned(...)` | a code box with one row per key, for side-by-side lists |
+| `p.box(...)` | an object with its name and role |
+| `p.cls(...)` | a UML class box |
+| `p.area(...)` | a named container such as a layer or package |
+| `p.arrow(...)` | uses, depends, inherits, implements, has, owns |
+| `p.note(...)` | free text |
+| `Sequence` | a sequence diagram with code attached to steps |
+| `Book` | several pages in one file, for the steps of a refactoring |
+
+`examples/` has four scripts that draw pictures of
+https://github.com/gregorriegler/simple-agent, expected in a folder next to
+this one. The skill's `SKILL.md` explains the helpers and the rules for a good
+code map.
 
 ## The editor
 
@@ -48,9 +118,14 @@ picture itself stays on your machine; it is passed to the editor inside the
 browser. To work fully offline, point the tool at a copy of the draw.io web
 app (the folder `src/main/webapp` of https://github.com/jgraph/drawio):
 
-    python3 codemap.py put picture.drawio --editor-dir /path/to/drawio/src/main/webapp
+    codemap.py put picture.drawio --editor-dir /path/to/drawio/src/main/webapp
 
-## Examples
+## Status
 
-`examples/` has four picture scripts for https://github.com/gregorriegler/simple-agent,
-expected in a folder next to this one: aligned lists, class boxes mixed with code, a sequence, and a refactoring as a flip book.
+Early. The loop was tested with a local copy of the draw.io editor and a
+scripted browser. It has not yet been used in a real Claude Code session.
+
+## License
+
+MIT. See [LICENSE](LICENSE). draw.io is a separate project under the Apache
+2.0 license and is not included here.

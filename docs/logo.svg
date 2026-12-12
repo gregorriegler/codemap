@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="codemap">
+  <rect width="256" height="256" rx="48" fill="#24292f"/>
+  <!-- a code box -->
+  <rect x="36" y="44" width="116" height="92" rx="8" fill="#ffffff"/>
+  <rect x="36" y="44" width="116" height="24" rx="8" fill="#d0d7de"/>
+  <rect x="36" y="58" width="116" height="10" fill="#d0d7de"/>
+  <rect x="50" y="80" width="30" height="8" rx="4" fill="#cf222e"/>
+  <rect x="86" y="80" width="46" height="8" rx="4" fill="#8250df"/>
+  <rect x="62" y="98" width="52" height="8" rx="4" fill="#0550ae"/>
+  <rect x="62" y="116" width="34" height="8" rx="4" fill="#57606a"/>
+  <!-- a plain box -->
+  <rect x="140" y="170" width="80" height="48" rx="8" fill="#ffffff"/>
+  <rect x="154" y="184" width="40" height="8" rx="4" fill="#24292f"/>
+  <rect x="154" y="198" width="52" height="6" rx="3" fill="#8c959f"/>
+  <!-- the arrow between them -->
+  <path d="M94 136 V186 a8 8 0 0 0 8 8 H126" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M120 182 L136 194 L120 206" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the person's pen stroke -->
+  <path d="M168 150 C150 152 132 164 134 190 C136 222 176 236 208 228 C236 221 240 188 226 168 C214 152 190 146 172 152"
+        fill="none" stroke="#ff6b6b" stroke-width="6" stroke-linecap="round"/>
+</svg>
