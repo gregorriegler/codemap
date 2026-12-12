@@ -5,9 +5,21 @@ in the draw.io editor in your browser, and Claude reads back what you changed.
 Every save, yours or Claude's, becomes a new numbered version that is never
 overwritten.
 
-Needs Python 3.8 or newer. Nothing to install.
+Needs Python 3.8 or newer. Nothing else to install.
+
+## Install as a Claude Code skill
+
+    git clone https://github.com/gregorriegler/codemap
+    mkdir -p ~/.claude/skills
+    ln -s "$PWD/codemap/skills/codemap" ~/.claude/skills/codemap
+
+Then, in any project, ask Claude Code to "draw" or "map" some part of the code,
+or type `/codemap`. Claude draws, the editor opens in your browser, you edit
+and save, and Claude sees what you changed.
 
 ## Commands
+
+The tool is `skills/codemap/scripts/codemap.py`. Called `codemap.py` below.
 
     python3 codemap.py put picture.drawio -m "first draft"
         Adds the picture as the next version (.codemap/v001.drawio, v002, ...),
@@ -23,16 +35,6 @@ Needs Python 3.8 or newer. Nothing to install.
     python3 codemap.py log           list all versions
     python3 codemap.py open          open the editor again
     python3 codemap.py stop          stop the local server
-
-## For Claude Code
-
-Put this in the project's CLAUDE.md:
-
-    To discuss a design with me, draw it as an uncompressed .drawio file, then run
-    `python3 codemap.py put <file> -m "<note>"` and `python3 codemap.py wait`.
-    When wait returns, read the change list and look at the PNG it names.
-    To answer, copy my latest version, edit that copy (keep my cell ids and
-    positions), and put it again. Repeat until I say we agree.
 
 ## The editor
 
