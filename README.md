@@ -2,14 +2,20 @@
 
 # codemap
 
-Talk with a coding agent about code through a picture.
+See the design of code you do not know well, and talk about it with a coding
+agent through a picture.
 
-You describe a problem. The agent reads the code and draws a **code map**: a
-picture made for that one question, with real code in it. The picture opens
-in the draw.io editor in your browser. You move a box, rename something,
-delete something, or scribble on it, and save. The agent sees what you
-changed and answers with a new picture. When you both agree, the picture is
-the target for a refactoring or goes into a specification.
+The agent can read a codebase far better than you can, but you are the one who
+judges the design. So the agent does not tell you what is wrong. It reads the
+code and draws a **code map**: a picture of what exists, with real code in
+it and little else, so that you can see the design, and its problems, for
+yourself.
+
+The picture opens in the draw.io editor in your browser. You move a box,
+rename something, delete something, or scribble on it, and save. The agent
+sees what you changed and answers with a new picture. You talk through the
+picture until you both mean the same thing. Then the picture is the target
+for a refactoring, or goes into a specification.
 
 Every save, yours or the agent's, becomes a new numbered version that is
 never overwritten. You can step back and forward through them in the editor.
@@ -48,10 +54,10 @@ You go on like this until the picture shows what you both mean.
 
 ## Why
 
-An agent can read a codebase much faster than you can. But a wall of text
-about the code does not let you *see* a design. A picture does, if it shows
-the right things and little else. codemap is the loop around that picture:
-the agent draws, you react on the picture itself, the agent redraws.
+A wall of text about code does not let you see a design. A picture does, if
+it shows the right things and leaves out the rest. codemap is the loop around
+that picture: the agent draws what exists, you react on the picture itself,
+the agent redraws.
 
 A code map is not a class diagram or a component diagram. It is drawn for one
 question and may mix whatever that question needs: objects with their role,
