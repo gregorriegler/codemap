@@ -49,3 +49,8 @@ browser. To work fully offline, point the tool at a copy of the draw.io web
 app (the folder `src/main/webapp` of https://github.com/jgraph/drawio):
 
     python3 codemap.py put picture.drawio --editor-dir /path/to/drawio/src/main/webapp
+
+## Examples
+
+`examples/` has two picture scripts for https://github.com/gregorriegler/simple-agent,
+expected in a folder next to this one: aligned lists, and class boxes mixed with code.

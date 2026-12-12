@@ -184,6 +184,67 @@ class Picture:
                  "fillColor=%s;strokeColor=#343a40;" % fill)
         return self._add(title, label, style, w, h, inside)
 
+    def find(self, file, pattern, lines=None):
+        """Find lines in a file. `pattern` is a regular expression with one group;
+        the group is the key. Returns {key: (line number, line)} in file order,
+        keeping the first line for each key. `lines=(first, last)` limits the search."""
+        with open(os.path.join(self.root, file), encoding="utf-8") as f:
+            all_lines = f.read().split("\n")
+        first, last = lines or (1, len(all_lines))
+        rx, found = re.compile(pattern), {}
+        for n in range(first, min(last, len(all_lines)) + 1):
+            m = rx.search(all_lines[n - 1])
+            if m and m.group(1) not in found:
+                found[m.group(1)] = (n, all_lines[n - 1].strip())
+        return found
+
+    def aligned(self, title, role="", keys=(), file=None, pattern=None, lines=None, rows=None,
+                inside=None, focus=None, max_chars=88, fill="#ffffff"):
+        """A code box with one row per key, in the order of `keys`, so that the
+        same key sits on the same row in every aligned box. A key without a line
+        leaves a hatched gap. Use it to put similar places side by side.
+
+        file, pattern   take the real lines from a file, as find() does
+        rows            or give {key: code line} yourself
+        """
+        if rows is None:
+            if not (file and pattern):
+                raise ValueError("aligned() needs file= and pattern=, or rows=")
+            found = self.find(file, pattern, lines)
+        else:
+            found = {k: (None, v) for k, v in rows.items()}
+        numbers = rows is None
+        shown = [found.get(k) for k in keys]
+        texts = [(t[1] if len(t[1]) <= max_chars else t[1][:max_chars - 1] + "…") if t else "" for t in shown]
+        colored = color_lines(texts, file, focus)
+        out = []
+        for hit, rich in zip(shown, colored):
+            if hit is None:
+                out.append('<div style="height:%dpx;background:repeating-linear-gradient(-45deg,#ffffff 0 5px,'
+                           '#dee2e6 5px 6px);background-color:#e9ecef"></div>' % ROW_H)
+                continue
+            num = '<span style="color:#afb8c1">%4d  </span>' % hit[0] if numbers else ""
+            out.append('<div style="height:%dpx;line-height:%dpx;white-space:pre;padding-left:8px">%s%s</div>'
+                       % (ROW_H, ROW_H, num, rich))
+        have = sum(1 for h in shown if h)
+        sub = " · ".join(x for x in (role, "%d of %d" % (have, len(shown)), file or "") if x)
+        label = (_head(title, sub, border=True) +
+                 '<div style="font-family:%s;font-size:12px;padding-top:4px">%s</div>' % (MONO, "".join(out)))
+        w = max((max([len(t) for t in texts] or [0]) + (6 if numbers else 0)) * CHAR_W + 28,
+                _text_w(title, 8.6), _text_w(sub, 6.4))
+        h = HEAD_H + len(shown) * ROW_H + 12
+        style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
+                 "fillColor=%s;strokeColor=#343a40;" % fill)
+        return self._add(title, label, style, w, h, inside)
+
+    def note(self, text, inside=None, color="#555555"):
+        """A free piece of text, placed like a box."""
+        parts = text.split("\n")
+        label = '<div style="padding:6px 8px;font-family:Helvetica;font-size:13px;color:%s">%s</div>' % (
+            color, "<br>".join(html.escape(l) for l in parts))
+        style = "text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;spacing=0;overflow=hidden;"
+        return self._add(parts[0][:30], label, style, max(len(l) for l in parts) * 7 + 24, len(parts) * 18 + 14, inside)
+
     def box(self, title, role="", inside=None, fill="#ffffff", stereotype=None):
         """An object with a name and its role in one line, without code.
         `stereotype` adds a UML marker such as "interface" or "protocol"."""

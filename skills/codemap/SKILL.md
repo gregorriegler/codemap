@@ -97,6 +97,13 @@ The helpers:
   class box with divider lines. Members are UML text such as
   `"- _handlers: dict"` or `"+ publish(event)"`. Use it when the user asks
   for a class diagram; in a code map prefer boxes with real code.
+- `p.aligned(title, role, keys, file=, pattern=, lines=, inside=)` is a code box
+  with one row per key, so the same key sits on the same row in every aligned
+  box, and a key that has no line leaves a hatched gap. `pattern` is a regular
+  expression with one group that captures the key. Get the keys from the place
+  that defines them: `keys = list(p.find(file, pattern))`. Use this whenever
+  several places repeat a similar list; gaps and drift then show by themselves.
+- `p.note(text, inside=)` is a free piece of text.
 - `p.area(name, note=, direction="row"|"column")` is a container. Make each
   area once.
 - `p.arrow(source, target, label, kind=)` with kind `uses`, `depends`,
