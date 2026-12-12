@@ -2,23 +2,24 @@
 
 # codemap
 
-See the design of code you do not know well, and talk about it with a coding
-agent through a picture.
+**Align with your coding agent on design, by drawing.**
 
-The agent can read a codebase far better than you can, but you are the one who
-judges the design. So the agent does not tell you what is wrong. It reads the
-code and draws a **code map**: a picture of what exists, with real code in
-it and little else, so that you can see the design, and its problems, for
-yourself.
+Design is hard to talk about in text. A chat about architecture turns into
+long explanations that neither side can check. A picture can be checked at a
+glance.
 
-The picture opens in the draw.io editor in your browser. You move a box,
-rename something, delete something, or scribble on it, and save. The agent
-sees what you changed and answers with a new picture. You talk through the
-picture until you both mean the same thing. Then the picture is the target
-for a refactoring, or goes into a specification.
+codemap makes the picture the conversation. The agent reads the code and
+draws what it learned: classes, real code, folders, arrows, a sequence, the
+steps of a refactoring. The picture opens in an editor. You answer by
+drawing: move a box, rename a class, cross something out, sketch an arrow.
+When you save, the agent sees your marks and draws its answer. You go back
+and forth until the picture shows what you both mean.
 
-Every save, yours or the agent's, becomes a new numbered version that is
-never overwritten. You can step back and forward through them in the editor.
+Then you build from it. The agreed picture becomes the target of a
+refactoring, or part of a specification.
+
+Every picture is kept as a numbered version that is never overwritten, so
+you can always step back.
 
 ## One round, in pictures
 
@@ -52,12 +53,11 @@ error, and a note says what that means for the caller.
 
 You go on like this until the picture shows what you both mean.
 
-## Why
+## What a code map is
 
-A wall of text about code does not let you see a design. A picture does, if
-it shows the right things and leaves out the rest. codemap is the loop around
-that picture: the agent draws what exists, you react on the picture itself,
-the agent redraws.
+The picture is called a code map. It is drawn for the question at hand and
+shows what exists, with little else, so that you can see the design for
+yourself. The agent shows; you judge.
 
 A code map is not a class diagram or a component diagram. It is drawn for one
 question and may mix whatever that question needs: objects with their role,
