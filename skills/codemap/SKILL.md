@@ -123,6 +123,11 @@ The helpers:
   `inherits`, `implements`, `has` (aggregation), `owns` (composition) or
   `line`. Arrows that would cross other boxes get a lane of their own below
   the row.
+- An arrow end can be one row of a box: `code_box.line(34)` for a line
+  number, `tree.line("application/events.py")` for a file in a tree,
+  `aligned_box.line(key)` for a key. Use it to tie a file to the box that
+  shows its content, or a call to the exact line that makes it. These arrows
+  are routed by draw.io, so keep them few and between neighbors.
 - `p.save(path)` lays everything out and writes the file.
 
 Things are placed left to right in the order you make them. `p.new_row()`

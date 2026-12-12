@@ -129,10 +129,24 @@ class Thing:
         self.x = self.y = 0          # relative to the parent
         self.ax = self.ay = 0        # on the canvas
         self.row = 0
+        self.rows = {}               # key (line number, file path, ...) -> height of that row inside the box
+
+    def line(self, key):
+        """One row of this box as the end of an arrow: a line number of a code box,
+        a path of a file tree, or a key of an aligned box."""
+        k = key.strip("/") if isinstance(key, str) else key
+        if k not in self.rows:
+            raise ValueError("%r is not a row of %s; rows are: %s" % (key, self.id, ", ".join(map(str, self.rows))))
+        return Anchor(self, self.rows[k])
 
     @property
     def rect(self):
         return self.ax, self.ay, self.ax + self.w, self.ay + self.h
+
+class Anchor:
+    """One row of a box, as the end of an arrow. Made by box.line(...)."""
+    def __init__(self, thing, dy):
+        self.thing, self.dy = thing, dy
 
 class Picture:
     def __init__(self, title, subtitle="", root="."):
@@ -185,7 +199,9 @@ class Picture:
         h = HEAD_H + len(code) * ROW_H + 12
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
-        return self._add(title, label, style, w, h, inside)
+        t = self._add(title, label, style, w, h, inside)
+        t.rows = {first + i: _row_y(i) for i in range(len(code))}
+        return t
 
     def find(self, file, pattern, lines=None):
         """Find lines in a file. `pattern` is a regular expression with one group;
@@ -238,7 +254,9 @@ class Picture:
         h = HEAD_H + len(shown) * ROW_H + 12
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
-        return self._add(title, label, style, w, h, inside)
+        t = self._add(title, label, style, w, h, inside)
+        t.rows = {k: _row_y(i) for i, k in enumerate(keys)}
+        return t
 
     def tree(self, title, role="", path=".", show=(), inside=None, focus=None, new=(), gone=(), fill="#ffffff"):
         """A file tree that shows only the folders and files you pick, enough to
@@ -272,7 +290,7 @@ class Picture:
             real = [n for n in os.listdir(full) if not n.startswith(".") and n != "__pycache__"]
             return sum(1 for n in real if folder + (n,) not in nodes)
 
-        rows = []                                    # (plain text, html)
+        rows, row_of = [], {}                        # (plain text, html); path -> row number
         def walk(folder, prefix):
             kids = sorted((k for k in nodes if len(k) == len(folder) + 1 and k[:len(folder)] == folder),
                           key=lambda k: (not nodes[k], k[-1].lower()))
@@ -296,6 +314,7 @@ class Picture:
                     self._marked = True
                 elif focus_re and focus_re.search(k[-1]):
                     style += "color:%s;font-weight:bold;" % COLORS["focus"]
+                row_of["/".join(k)] = len(rows)
                 rows.append((branch + name, '<span style="color:#afb8c1">%s</span><span style="%s">%s</span>'
                              % (branch, style, html.escape(name))))
                 if nodes[k]:
@@ -312,7 +331,9 @@ class Picture:
         h = HEAD_H + len(rows) * ROW_H + 12
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
-        return self._add(title, label, style, w, h, inside)
+        t = self._add(title, label, style, w, h, inside)
+        t.rows = {k: _row_y(i) for k, i in row_of.items()}
+        return t
 
     def note(self, text, inside=None, color="#555555"):
         """A free piece of text, placed like a box."""
@@ -383,7 +404,8 @@ class Picture:
     # -- helper 4: arrow
 
     def arrow(self, source, target, label="", kind="uses", color=None, status=None):
-        """An arrow from one box or area to another.
+        """An arrow from one box or area to another. An end can also be one row of
+        a box: `box.line(34)` for a code line, `tree.line("app/events.py")` for a file.
 
         kind: uses (solid, open head), depends (dashed, open head), inherits (solid,
         hollow triangle), implements (dashed, hollow triangle), has (hollow diamond
@@ -393,8 +415,12 @@ class Picture:
             raise ValueError("kind must be one of: " + ", ".join(ARROWS))
         if status:
             color, self._marked = STATUS[status][0], True
+        sa = source.dy if isinstance(source, Anchor) else None
+        ta = target.dy if isinstance(target, Anchor) else None
+        source = source.thing if isinstance(source, Anchor) else source
+        target = target.thing if isinstance(target, Anchor) else target
         self.arrows.append({"s": source, "t": target, "label": label, "kind": kind, "color": color,
-                            "bold": bool(status)})
+                            "bold": bool(status), "sa": sa, "ta": ta})
 
     # -- helper 5: save
 
@@ -555,6 +581,11 @@ class Picture:
             sx1, sy1, sx2, sy2 = s.rect
             tx1, ty1, tx2, ty2 = t.rect
             lane = None
+            if a["sa"] is not None or a["ta"] is not None:
+                # an end that sits on one row leaves through the side of its box; draw.io routes the rest
+                sides = (_facing(s, t, a["sa"] is not None), _facing(t, s, a["ta"] is not None))
+                plans.append({"arrow": a, "sides": sides, "lane": None, "row": s.row})
+                continue
             room = len(a["label"]) * 6.6 + 24 if a["label"] else 0   # a label needs this much space between boxes
             row = s.row
             if s.row != t.row:
@@ -576,21 +607,22 @@ class Picture:
         slots = {}
         for p in plans:
             a = p["arrow"]
-            for end, other, side in ((a["s"], a["t"], p["sides"][0]), (a["t"], a["s"], p["sides"][1])):
-                slots.setdefault((end.id, side), []).append((p, end, other))
+            for end, other, side, dy in ((a["s"], a["t"], p["sides"][0], a["sa"]), (a["t"], a["s"], p["sides"][1], a["ta"])):
+                if dy is None:
+                    slots.setdefault((end.id, side), []).append((p, end, other))
         frac = {}
         for (bid, side), users in slots.items():
             horiz = side in ("top", "bottom")
             users.sort(key=lambda u: (u[2].ax + u[2].w / 2) if horiz else (u[2].ay + u[2].h / 2))
             for i, (p, end, other) in enumerate(users):
                 frac[(id(p), end.id, side)] = (i + 1) / (len(users) + 1)
-        def port(p, end, side):
-            f = frac[(id(p), end.id, side)]
+        def port(p, end, side, dy=None):
+            f = dy / end.h if dy is not None else frac[(id(p), end.id, side)]
             return {"left": (0, f), "right": (1, f), "top": (f, 0), "bottom": (f, 1)}[side]
         for p in plans:
             a = p["arrow"]
-            ex, ey = port(p, a["s"], p["sides"][0])
-            nx, ny = port(p, a["t"], p["sides"][1])
+            ex, ey = port(p, a["s"], p["sides"][0], a["sa"])
+            nx, ny = port(p, a["t"], p["sides"][1], a["ta"])
             p["ports"], p["points"] = (ex, ey, nx, ny), []
             p["xs"] = (a["s"].ax + ex * a["s"].w, a["t"].ax + nx * a["t"].w)
         # every lane arrow in a gap gets a height of its own; short spans run closest to the row
@@ -613,6 +645,18 @@ class Picture:
                 y = bottom + 34 + k * LANE_H
                 p["lane"], p["points"] = k, [(p["xs"][0], y), (p["xs"][1], y)]
         return plans
+
+def _row_y(i):
+    """Height of the middle of row i inside a box with a head and rows."""
+    return HEAD_H + 4 + i * ROW_H + ROW_H / 2
+
+def _facing(me, other, on_row):
+    """The side of `me` that an arrow to `other` should use."""
+    mx1, my1, mx2, my2 = me.rect
+    ox1, oy1, ox2, oy2 = other.rect
+    if on_row or ox1 >= mx2 or ox2 <= mx1:
+        return "right" if ox1 + ox2 >= mx1 + mx2 else "left"
+    return "bottom" if oy1 >= my1 else "top"
 
 def _head(title, sub, border=False):
     return ('<div style="height:%dpx;padding:6px 8px;box-sizing:border-box;font-family:Helvetica;%s">'

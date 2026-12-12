@@ -152,7 +152,7 @@ The tool is `skills/codemap/scripts/codemap.py`.
 | `Book` | several pages in one file, for the steps of a refactoring |
 | `p.aligned(...)` | a code box with one row per key, for side-by-side lists |
 
-`examples/` has five scripts that draw pictures of
+`examples/` has six scripts that draw pictures of
 https://github.com/gregorriegler/simple-agent, expected in a folder next to
 this one. The skill's `SKILL.md` explains the helpers and the rules for a good
 code map.
