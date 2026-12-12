@@ -1,0 +1,429 @@
+"""draw: helpers for writing a draw.io picture of code.
+
+    from draw import Picture
+
+    p = Picture("Who delivers events", root="path/to/project")
+    app = p.area("Application", note="simple_agent/application")
+    bus = p.code("SimpleEventBus", role="delivers events to handlers",
+                 file="simple_agent/application/event_bus.py", lines=(10, 24), inside=app)
+    log = p.box("EventLogger", role="writes events to the log")
+    p.arrow(bus, log, "calls", kind="uses")
+    p.save("events.drawio")
+
+Things are placed left to right in the order they are made; `p.new_row()`
+starts a new row. Boxes inside an area are placed in a row, or a column with
+`p.area(..., direction="column")`.
+
+Standard library only. Code is colored with Pygments when it is installed,
+and with a simple built-in colorer when it is not.
+"""
+import html, os, re, textwrap
+import xml.etree.ElementTree as ET
+
+CHAR_W, ROW_H, HEAD_H = 7.3, 18, 52
+GAP, AREA_PAD, AREA_HEAD, ROW_GAP, LANE_H = 28, 20, 36, 90, 24
+MONO = "Courier New,monospace"
+COLORS = {"keyword": "#cf222e", "builtin": "#0550ae", "string": "#0a3069",
+          "comment": "#6e7781", "number": "#0550ae", "focus": "#8250df"}
+
+# kind -> draw.io style. "has" and "owns" put the diamond at the owner (the start).
+ARROWS = {
+    "uses":       "endArrow=open;endSize=10;",
+    "depends":    "dashed=1;endArrow=open;endSize=10;",
+    "inherits":   "endArrow=block;endFill=0;endSize=14;",
+    "implements": "dashed=1;endArrow=block;endFill=0;endSize=14;",
+    "has":        "startArrow=diamondThin;startFill=0;startSize=16;endArrow=open;endSize=10;",
+    "owns":       "startArrow=diamondThin;startFill=1;startSize=16;endArrow=open;endSize=10;",
+    "line":       "endArrow=none;",
+}
+
+# ---------------------------------------------------------------- coloring code
+
+_KEYWORDS = set("""def class return if elif else for while in not and or is import from as try except
+finally raise with yield lambda pass break continue async await None True False self
+function const let var new this typeof export default extends implements interface type enum
+public private protected static final void null true false throw throws catch switch case
+struct fn impl pub use mod match mut trait func package go defer chan map range nil""".split())
+_TOKEN = re.compile(r"""(?P<comment>\#.*$|//.*$)|(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
+                    r"""|(?P<number>\b\d+(?:\.\d+)?\b)|(?P<word>[A-Za-z_]\w*)""")
+
+def _simple_tokens(line):
+    pos = 0
+    for m in _TOKEN.finditer(line):
+        if m.start() > pos:
+            yield None, line[pos:m.start()]
+        kind = m.lastgroup
+        if kind == "word":
+            kind = "keyword" if m.group() in _KEYWORDS else None
+        yield kind, m.group()
+        pos = m.end()
+    if pos < len(line):
+        yield None, line[pos:]
+
+def _pygments_lines(text, filename):
+    """Lines of (kind, text) tokens from Pygments, or None if it cannot be used."""
+    try:
+        from pygments.lexers import get_lexer_for_filename, PythonLexer
+        from pygments.token import Token
+        from pygments.util import ClassNotFound
+    except ImportError:
+        return None
+    try:
+        lexer = get_lexer_for_filename(filename or "x.py", stripnl=False, ensurenl=False)
+    except ClassNotFound:
+        return None
+    kinds = ((Token.Comment, "comment"), (Token.Literal.String, "string"), (Token.Literal.Number, "number"),
+             (Token.Keyword, "keyword"), (Token.Operator.Word, "keyword"), (Token.Name.Builtin, "builtin"))
+    lines = [[]]
+    for tt, value in lexer.get_tokens(text):
+        kind = next((k for t, k in kinds if tt in t), None)
+        parts = value.split("\n")
+        for i, part in enumerate(parts):
+            if i:
+                lines.append([])
+            if part:
+                lines[-1].append((kind, part))
+    return lines
+
+def color_lines(code_lines, filename=None, focus=None):
+    """Each line of code as HTML with colored tokens. `focus` is a regular
+    expression; the names it matches get the focus color."""
+    tokens = _pygments_lines("\n".join(code_lines), filename)
+    if tokens is None or len(tokens) != len(code_lines):
+        tokens = [list(_simple_tokens(l)) for l in code_lines]
+    focus_re = re.compile(focus) if focus else None
+    out = []
+    for line in tokens:
+        parts = []
+        for kind, value in line:
+            if focus_re and kind in (None, "builtin"):
+                pos = 0
+                for m in focus_re.finditer(value):
+                    parts.append(_span(kind, value[pos:m.start()]))
+                    parts.append(_span("focus", m.group()))
+                    pos = m.end()
+                parts.append(_span(kind, value[pos:]))
+            else:
+                parts.append(_span(kind, value))
+        out.append("".join(parts))
+    return out
+
+def _span(kind, value):
+    if not value:
+        return ""
+    text = html.escape(value, quote=False)
+    if kind == "focus":
+        return '<span style="color:%s;font-weight:bold">%s</span>' % (COLORS[kind], text)
+    return '<span style="color:%s">%s</span>' % (COLORS[kind], text) if kind else text
+
+# ---------------------------------------------------------------- things on the picture
+
+class Thing:
+    """A box or an area. Positions are filled in when the picture is saved."""
+    def __init__(self, id, label, style, w, h, parent=None):
+        self.id, self.label, self.style, self.w, self.h = id, label, style, w, h
+        self.parent, self.children, self.direction = parent, [], "row"
+        self.x = self.y = 0          # relative to the parent
+        self.ax = self.ay = 0        # on the canvas
+        self.row = 0
+
+    @property
+    def rect(self):
+        return self.ax, self.ay, self.ax + self.w, self.ay + self.h
+
+class Picture:
+    def __init__(self, title, subtitle="", root="."):
+        """`root` is the folder that `file=` paths in code boxes are relative to."""
+        self.title, self.subtitle, self.root = title, subtitle, root
+        self.things, self.top, self.arrows, self._ids = [], [], [], set()
+        self._row = 0
+
+    # -- helpers 1 to 3: code box, plain box, area
+
+    def code(self, title, role="", file=None, lines=None, text=None, inside=None,
+             focus=None, mark=(), numbers=True, fill="#ffffff"):
+        """A box that shows code under a title and a one-line role.
+
+        file, lines   read lines (first, last), counted from 1, from a file under root
+        text          or give the code yourself (a string)
+        focus         regular expression; matching names are shown in the focus color
+        mark          line numbers to give a soft yellow background
+        numbers       show line numbers (only when the code comes from a file)
+        """
+        first = 1
+        if text is None:
+            if not file:
+                raise ValueError("code() needs file= or text=")
+            with open(os.path.join(self.root, file), encoding="utf-8") as f:
+                all_lines = f.read().split("\n")
+            first, last = lines or (1, len(all_lines))
+            code = all_lines[first - 1:last]
+            if not code:
+                raise ValueError("%s has no lines %s to %s" % (file, first, last))
+            where = "%s:%d-%d" % (file, first, last)
+        else:
+            code = textwrap.dedent(text).strip("\n").split("\n")
+            where, numbers = file or "", False
+        indent = min((len(l) - len(l.lstrip()) for l in code if l.strip()), default=0)
+        code = [l[indent:].rstrip().expandtabs(4) for l in code]
+        colored = color_lines(code, file, focus)
+        rows, gutter = [], 6 if numbers else 0
+        for i, (plain, rich) in enumerate(zip(code, colored)):
+            n = first + i
+            num = '<span style="color:#afb8c1">%4d  </span>' % n if numbers else ""
+            bg = "background:#fff8c5;" if n in mark else ""
+            rows.append('<div style="height:%dpx;line-height:%dpx;white-space:pre;padding-left:8px;%s">%s%s</div>'
+                        % (ROW_H, ROW_H, bg, num, rich))
+        sub = " · ".join(x for x in (role, where) if x)
+        label = (_head(title, sub, border=True) +
+                 '<div style="font-family:%s;font-size:12px;padding-top:4px">%s</div>' % (MONO, "".join(rows)))
+        w = max(max(len(l) for l in code) + gutter, 10) * CHAR_W + 28
+        w = max(w, _text_w(title, 8.6), _text_w(sub, 6.4))
+        h = HEAD_H + len(code) * ROW_H + 12
+        style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
+                 "fillColor=%s;strokeColor=#343a40;" % fill)
+        return self._add(title, label, style, w, h, inside)
+
+    def box(self, title, role="", inside=None, fill="#ffffff", stereotype=None):
+        """An object with a name and its role in one line, without code.
+        `stereotype` adds a UML marker such as "interface" or "protocol"."""
+        head = "«%s»<br>" % html.escape(stereotype) if stereotype else ""
+        label = ('<div style="padding:8px 10px;font-family:Helvetica">%s<b style="font-size:14px">%s</b>%s</div>'
+                 % (head, html.escape(title),
+                    '<br><span style="color:#555;font-size:12px">%s</span>' % html.escape(role) if role else ""))
+        w = max(_text_w(title, 8.6), _text_w(role, 6.4), 120)
+        h = 36 + (18 if role else 0) + (18 if stereotype else 0)
+        style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
+                 "fillColor=%s;strokeColor=#343a40;" % fill)
+        return self._add(title, label, style, w, h, inside)
+
+    def area(self, name, note="", direction="row", inside=None):
+        """A named container, such as a layer or a package. Make it once and put
+        boxes in it with inside=. direction is "row" or "column"."""
+        label = html.escape(name) + ("   (%s)" % html.escape(note) if note else "")
+        style = ("swimlane;startSize=%d;fontSize=16;fontStyle=1;fillColor=#e9ecef;swimlaneFillColor=#f6f8fa;"
+                 "strokeColor=#868e96;dashed=1;rounded=0;align=left;spacingLeft=12;html=1;" % AREA_HEAD)
+        t = self._add(name, label, style, _text_w(label, 9.5), AREA_HEAD + 2 * AREA_PAD, inside)
+        t.direction, t.is_area, t.min_w = direction, True, t.w
+        return t
+
+    def new_row(self):
+        """Start a new row: the next areas and loose boxes go below the current ones."""
+        self._row += 1
+
+    # -- helper 4: arrow
+
+    def arrow(self, source, target, label="", kind="uses", color=None):
+        """An arrow from one box or area to another.
+
+        kind: uses (solid, open head), depends (dashed, open head), inherits (solid,
+        hollow triangle), implements (dashed, hollow triangle), has (hollow diamond
+        at the source), owns (filled diamond at the source), line (no head).
+        """
+        if kind not in ARROWS:
+            raise ValueError("kind must be one of: " + ", ".join(ARROWS))
+        self.arrows.append({"s": source, "t": target, "label": label, "kind": kind, "color": color})
+
+    # -- helper 5: save
+
+    def save(self, path):
+        """Lay everything out and write an uncompressed .drawio file."""
+        lanes = self._layout({})
+        routes = self._route()
+        if any(r["lane"] is not None for r in routes):
+            need = {}
+            for r in routes:
+                if r["lane"] is not None:
+                    need[r["row"]] = need.get(r["row"], 0) + 1
+            if need != lanes:
+                self._layout(need)
+                routes = self._route()
+        mxfile = ET.Element("mxfile", host="codemap")
+        diagram = ET.SubElement(mxfile, "diagram", id="map", name=self.title[:40] or "Map")
+        model = ET.SubElement(diagram, "mxGraphModel", dx="1600", dy="900", grid="1", gridSize="10", guides="1",
+                              tooltips="1", connect="1", arrows="1", fold="1", page="0", pageScale="1",
+                              math="0", shadow="0")
+        root = ET.SubElement(model, "root")
+        ET.SubElement(root, "mxCell", id="0")
+        ET.SubElement(root, "mxCell", id="1", parent="0")
+        head = '<b style="font-size:24px">%s</b>' % html.escape(self.title)
+        if self.subtitle:
+            head += '<br><span style="color:#555;font-size:14px">%s</span>' % html.escape(self.subtitle)
+        _cell(root, "title", head, "text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;",
+              40, 30, max(600, _text_w(self.subtitle, 7.5), _text_w(self.title, 14)), 70)
+        for t in self.things:
+            _cell(root, t.id, t.label, t.style, t.x, t.y, t.w, t.h, parent=t.parent.id if t.parent else "1")
+        for i, r in enumerate(routes):
+            a = r["arrow"]
+            style = ("edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=1.5;fontSize=12;"
+                     "labelBackgroundColor=#ffffff;" + ARROWS[a["kind"]] +
+                     "exitX=%.3f;exitY=%.3f;exitDx=0;exitDy=0;entryX=%.3f;entryY=%.3f;entryDx=0;entryDy=0;" % r["ports"])
+            if a["color"]:
+                style += "strokeColor=%s;fontColor=%s;" % (a["color"], a["color"])
+            e = ET.SubElement(root, "mxCell", id="arrow-%d" % (i + 1), value=a["label"], style=style, edge="1",
+                              parent="1", source=a["s"].id, target=a["t"].id)
+            g = ET.SubElement(e, "mxGeometry", relative="1")
+            g.set("as", "geometry")
+            if r["points"]:
+                arr = ET.SubElement(g, "Array")
+                arr.set("as", "points")
+                for x, y in r["points"]:
+                    ET.SubElement(arr, "mxPoint", x="%d" % x, y="%d" % y)
+        ET.indent(mxfile)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(ET.tostring(mxfile, encoding="unicode"))
+        return path
+
+    # -- inside
+
+    def _add(self, name, label, style, w, h, inside):
+        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "box"
+        id, n = base, 2
+        while id in self._ids:
+            id, n = "%s-%d" % (base, n), n + 1
+        self._ids.add(id)
+        t = Thing(id, label, style, round(w), round(h), inside)
+        t.is_area = False
+        if inside is not None:
+            if not getattr(inside, "is_area", False):
+                raise ValueError("inside= must be an area")
+            inside.children.append(t)
+            t.row = inside.row
+        else:
+            t.row = self._row
+            self.top.append(t)
+        self.things.append(t)
+        return t
+
+    def _size(self, t):
+        if not t.is_area:
+            return
+        for c in t.children:
+            self._size(c)
+        x = y = AREA_PAD
+        wide = high = 0
+        for c in t.children:
+            if t.direction == "column":
+                c.x, c.y = AREA_PAD, AREA_HEAD + y
+                y += c.h + GAP
+                wide, high = max(wide, c.w), y - GAP
+            else:
+                c.x, c.y = x, AREA_HEAD + AREA_PAD
+                x += c.w + GAP
+                wide, high = x - GAP - AREA_PAD, max(high, c.h + AREA_PAD)
+        t.w = max(t.min_w, wide + 2 * AREA_PAD)
+        t.h = AREA_HEAD + high + AREA_PAD + (0 if t.direction == "column" else 0)
+        if not t.children:
+            t.h = AREA_HEAD + 60
+
+    def _place(self, t, ox, oy):
+        t.ax, t.ay = ox + t.x, oy + t.y
+        for c in t.children:
+            c.row = t.row
+            self._place(c, t.ax, t.ay)
+
+    def _layout(self, lanes):
+        """Place rows top to bottom; `lanes` says how many arrow lanes run under each row."""
+        for t in self.top:
+            self._size(t)
+        y = 120
+        for row in sorted({t.row for t in self.top}):
+            x, tall = 40, 0
+            for t in [t for t in self.top if t.row == row]:
+                t.x, t.y = x, y
+                self._place(t, 0, 0)
+                x += t.w + 60
+                tall = max(tall, t.h)
+            y += tall + ROW_GAP + lanes.get(row, 0) * LANE_H
+        return lanes
+
+    def _leaves(self):
+        return [t for t in self.things if not t.children]
+
+    def _blocked(self, a, b):
+        """Is another box in the space between a and b?"""
+        ax1, ay1, ax2, ay2 = a.rect
+        bx1, by1, bx2, by2 = b.rect
+        x1, y1, x2, y2 = min(ax1, bx1), min(ay1, by1), max(ax2, bx2), max(ay2, by2)
+        skip = {a, b}
+        for t in (a, b):
+            while t.parent is not None:
+                t = t.parent
+                skip.add(t)
+        for t in self._leaves():
+            if t in skip or t.parent in (a, b):
+                continue
+            tx1, ty1, tx2, ty2 = t.rect
+            if tx1 < x2 and tx2 > x1 and ty1 < y2 and ty2 > y1:
+                return True
+        return False
+
+    def _route(self):
+        """Choose a side of each box for every arrow, spread the arrows along that
+        side, and send arrows that would cross other boxes through a lane of
+        their own below the row."""
+        plans = []
+        for a in self.arrows:
+            s, t = a["s"], a["t"]
+            sx1, sy1, sx2, sy2 = s.rect
+            tx1, ty1, tx2, ty2 = t.rect
+            lane = None
+            if s.row != t.row:
+                sides = ("bottom", "top") if sy1 < ty1 else ("top", "bottom")
+            elif tx1 >= sx2 and not self._blocked(s, t):
+                sides = ("right", "left")
+            elif sx1 >= tx2 and not self._blocked(s, t):
+                sides = ("left", "right")
+            elif ty1 >= sy2 and not self._blocked(s, t):
+                sides = ("bottom", "top")
+            elif sy1 >= ty2 and not self._blocked(s, t):
+                sides = ("top", "bottom")
+            else:
+                sides, lane = ("bottom", "bottom"), True
+            plans.append({"arrow": a, "sides": sides, "lane": lane, "row": s.row})
+        # spread the arrows that share a side of a box, ordered by where the other end is
+        slots = {}
+        for p in plans:
+            a = p["arrow"]
+            for end, other, side in ((a["s"], a["t"], p["sides"][0]), (a["t"], a["s"], p["sides"][1])):
+                slots.setdefault((end.id, side), []).append((p, end, other))
+        frac = {}
+        for (bid, side), users in slots.items():
+            horiz = side in ("top", "bottom")
+            users.sort(key=lambda u: (u[2].ax + u[2].w / 2) if horiz else (u[2].ay + u[2].h / 2))
+            for i, (p, end, other) in enumerate(users):
+                frac[(id(p), end.id, side)] = (i + 1) / (len(users) + 1)
+        def port(p, end, side):
+            f = frac[(id(p), end.id, side)]
+            return {"left": (0, f), "right": (1, f), "top": (f, 0), "bottom": (f, 1)}[side]
+        lane_no = {}
+        for p in plans:
+            a = p["arrow"]
+            s, t = a["s"], a["t"]
+            ex, ey = port(p, s, p["sides"][0])
+            nx, ny = port(p, t, p["sides"][1])
+            p["ports"], p["points"] = (ex, ey, nx, ny), []
+            if p["lane"]:
+                k = lane_no.get(p["row"], 0)
+                lane_no[p["row"]] = k + 1
+                p["lane"] = k
+                bottom = max(x.ay + x.h for x in self.top if x.row == p["row"])
+                y = bottom + 34 + k * LANE_H
+                p["points"] = [(s.ax + ex * s.w, y), (t.ax + nx * t.w, y)]
+            else:
+                p["lane"] = None
+        return plans
+
+def _head(title, sub, border=False):
+    return ('<div style="height:%dpx;padding:6px 8px;box-sizing:border-box;font-family:Helvetica;%s">'
+            '<b style="font-size:14px">%s</b><br><span style="color:#555;font-size:12px">%s</span></div>'
+            % (HEAD_H, "border-bottom:1px solid #ced4da;" if border else "", html.escape(title), html.escape(sub)))
+
+def _text_w(text, per_char):
+    return len(text or "") * per_char + 28
+
+def _cell(root, id, label, style, x, y, w, h, parent="1"):
+    c = ET.SubElement(root, "mxCell", id=id, value=label, style=style, vertex="1", parent=parent)
+    g = ET.SubElement(c, "mxGeometry", x="%d" % x, y="%d" % y, width="%d" % w, height="%d" % h)
+    g.set("as", "geometry")
+    return c

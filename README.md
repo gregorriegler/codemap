@@ -36,6 +36,11 @@ The tool is `skills/codemap/scripts/codemap.py`. Called `codemap.py` below.
     python3 codemap.py open          open the editor again
     python3 codemap.py stop          stop the local server
 
+## Drawing helpers
+
+`skills/codemap/scripts/draw.py` has five helpers for a first draft: code box,
+plain box, area, arrow and save. The skill's SKILL.md shows how they are used.
+
 ## The editor
 
 By default the page loads the draw.io editor from embed.diagrams.net. The

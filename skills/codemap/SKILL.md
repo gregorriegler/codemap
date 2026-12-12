@@ -17,8 +17,8 @@ nothing else. Run it from the root of the user's project, so versions land in
 ## The loop
 
 1. Read the code that the user's question is about.
-2. Write the picture as an uncompressed `.drawio` file (see "Drawing"). Write
-   it to a scratch path, not into `.codemap/`.
+2. Draw the picture with the helpers (see "Drawing"). Save the `.drawio` file
+   to a scratch path, not into `.codemap/`.
 3. `codemap put <file> -m "<one line on what this version shows>"`
    This stores the next version and opens the editor in the user's browser.
    A tab that is already open switches to the new version by itself.
@@ -59,28 +59,54 @@ Do not label things as good or bad.
 
 ## Drawing
 
-Write plain `mxGraphModel` XML inside `<mxfile><diagram>`, uncompressed. Give
-every cell a stable, readable id.
+Write a short throwaway Python script that uses `scripts/draw.py`. It reads
+the real code from the files, colors it, places everything, routes the arrows
+and does all the escaping. Keep the script out of the user's repo unless they
+ask for it.
 
-- Area: `swimlane;startSize=26;html=1;` vertex. Objects inside use it as `parent`
-  and positions relative to it.
-- Object or code box: `rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;`
-  with an HTML label: one header `<div>` (name in bold, role and file below),
-  then one `<div style="height:20px;line-height:20px;white-space:pre;font-family:monospace">`
-  per code line. Escape the label as an XML attribute.
-- Code colors: wrap tokens in `<span style="color:...">`. Keywords `#cf222e`,
-  builtins `#0550ae`, strings `#0a3069`, comments `#6e7781`, the names the
-  picture is about `#8250df`. Use Pygments for tokens if it is installed.
-- Arrows: `edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;` plus
-  - call or use: `endArrow=open;`
-  - depends on: `dashed=1;endArrow=open;`
-  - inherits: `endArrow=block;endFill=0;endSize=14;`
-  - implements: `dashed=1;endArrow=block;endFill=0;endSize=14;`
-  - aggregation: `startArrow=diamondThin;startFill=0;startSize=14;endArrow=none;`
-  - composition: `startArrow=diamondThin;startFill=1;startSize=14;endArrow=none;`
-  Set `exitX/exitY/entryX/entryY` and add waypoints (`<Array as="points">`)
-  when the default route would cross boxes or share a lane.
-- Set `page="0"` on `mxGraphModel` for an endless canvas.
+    import sys
+    sys.path.insert(0, "<this skill's folder>/scripts")
+    from draw import Picture
+
+    p = Picture("How an event reaches the disk", "one line of context", root=".")
+    app = p.area("Application", note="simple_agent/application")
+    inf = p.area("Infrastructure", note="simple_agent/infrastructure")
+    bus = p.code("SimpleEventBus", "delivers an event to its handlers",
+                 file="simple_agent/application/event_bus.py", lines=(19, 34),
+                 inside=app, focus=r"_handlers", mark=(32,))
+    proto = p.box("EventStore", "what the application expects from a store",
+                  inside=app, stereotype="protocol")
+    store = p.code("FileEventStore", "appends events to a file",
+                   file="simple_agent/infrastructure/file_event_store.py", lines=(27, 35), inside=inf)
+    p.arrow(bus, store, "calls persist(event)", kind="uses")
+    p.arrow(store, proto, "implements", kind="implements")
+    p.save("/tmp/event-flow.drawio")
+
+The five helpers:
+
+- `p.code(title, role, file=, lines=(first, last), inside=)` is a box with real
+  code and line numbers. `text=` takes code you supply instead of a file.
+  `focus=` is a regular expression for the names the picture is about (one
+  name at a time, shown in purple). `mark=` is a tuple of line numbers to
+  give a yellow background.
+- `p.box(title, role, inside=, stereotype=)` is an object without code.
+- `p.area(name, note=, direction="row"|"column")` is a container. Make each
+  area once.
+- `p.arrow(source, target, label, kind=)` with kind `uses`, `depends`,
+  `inherits`, `implements`, `has` (aggregation), `owns` (composition) or
+  `line`. Arrows that would cross other boxes get a lane of their own below
+  the row.
+- `p.save(path)` lays everything out and writes the file.
+
+Things are placed left to right in the order you make them. `p.new_row()`
+starts a new row below. Order the boxes so that connected ones are neighbors.
+
+Use the helpers for the first draft only. After the user has saved a version,
+edit their file directly (step 6): plain `mxCell` XML, uncompressed, their
+ids and positions kept. Useful styles when editing by hand: a note is
+`text;html=1;`, a suggested change is a red arrow `strokeColor=#cf222e;`,
+UML arrowheads are `endArrow=block;endFill=0` (inherits),
+`startArrow=diamondThin;startFill=0|1` (has, owns), `dashed=1` (depends, implements).
 
 ## The editor
 
