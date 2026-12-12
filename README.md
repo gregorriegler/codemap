@@ -14,7 +14,37 @@ the target for a refactoring or goes into a specification.
 Every save, yours or the agent's, becomes a new numbered version that is
 never overwritten. You can step back and forward through them in the editor.
 
-![A code map: class boxes and real code in one picture](docs/code-map.png)
+## One round, in pictures
+
+**1. The agent draws.** Asked "who stores an event?", it reads the code and
+draws this: three class boxes for the structure, two boxes with the real code.
+
+![The agent's first picture](docs/story-1-agent-draws.png)
+
+**2. You mark it up.** In the editor you take the red pen, circle the two
+lines that catch the error, draw an arrow away from them and write
+"who gets told?". Then you press Save.
+
+![Your version, with a red loop, an arrow and a question](docs/story-2-you-mark.png)
+
+The agent receives this picture, and this list:
+
+    v002 was saved by the person, on top of v001
+
+    Added (4)
+      + unlabeled freehand drawing at (712,718), size 452x67, drawn on top of box "FileEventStore.persist()"
+      + unlabeled freehand drawing at (492,716), size 217x45
+      + unlabeled freehand drawing at (492,701), size 17x26
+      + text "who gets told?" at (340,690), size 60x30
+
+**3. The agent answers with a new picture.** It does not keep your scribbles.
+It reads what you meant, changes its script, and redraws: the two lines are
+highlighted, the log file appears as the only place that hears about the
+error, and a note says what that means for the caller.
+
+![The agent's answer](docs/story-3-agent-answers.png)
+
+You go on like this until the picture shows what you both mean.
 
 ## Why
 
@@ -63,11 +93,14 @@ The versions in `.codemap/`:
 
 ## What it can draw
 
-**Aligned lists.** Similar places side by side, the same item on the same row,
-a hatched gap where one place lacks it. Every row is the real line with its
-line number.
+**A class diagram.** UML class boxes and arrows: inherits, implements,
+depends, uses, has, owns.
 
-![Aligned lists](docs/aligned-lists.png)
+![A class diagram](docs/class-diagram.png)
+
+**A code map that mixes class boxes with real code.** Structure where
+structure matters, the actual lines where behavior matters. The first picture
+of the story above is one.
 
 **A sequence.** Numbered steps between participants, with the code behind a
 step next to it.
@@ -78,6 +111,12 @@ step next to it.
 "Target". What a step touches is colored.
 
 ![One step of a refactoring](docs/refactoring-step.png)
+
+**Aligned lists.** Similar places side by side, the same item on the same row,
+a hatched gap where one place lacks it. Every row is the real line with its
+line number.
+
+![Aligned lists](docs/aligned-lists.png)
 
 ## Commands
 
@@ -96,15 +135,15 @@ The tool is `skills/codemap/scripts/codemap.py`.
 
 | Helper | What it makes |
 | --- | --- |
-| `p.code(...)` | a box with real code from a file, with line numbers |
-| `p.aligned(...)` | a code box with one row per key, for side-by-side lists |
-| `p.box(...)` | an object with its name and role |
 | `p.cls(...)` | a UML class box |
+| `p.code(...)` | a box with real code from a file, with line numbers |
+| `p.box(...)` | an object with its name and role |
 | `p.area(...)` | a named container such as a layer or package |
 | `p.arrow(...)` | uses, depends, inherits, implements, has, owns |
 | `p.note(...)` | free text |
 | `Sequence` | a sequence diagram with code attached to steps |
 | `Book` | several pages in one file, for the steps of a refactoring |
+| `p.aligned(...)` | a code box with one row per key, for side-by-side lists |
 
 `examples/` has four scripts that draw pictures of
 https://github.com/gregorriegler/simple-agent, expected in a folder next to
@@ -123,7 +162,9 @@ app (the folder `src/main/webapp` of https://github.com/jgraph/drawio):
 ## Status
 
 Early. The loop was tested with a local copy of the draw.io editor and a
-scripted browser. It has not yet been used in a real Claude Code session.
+scripted browser; the marks in the story above were drawn that way, with the
+editor's own freehand pen. It has not yet been used in a real Claude Code
+session.
 
 ## License
 
