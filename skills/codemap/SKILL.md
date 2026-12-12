@@ -111,6 +111,12 @@ The helpers:
   that defines them: `keys = list(p.find(file, pattern))`. Use this whenever
   several places repeat a similar list; gaps and drift then show by themselves.
 - `p.note(text, inside=)` is a free piece of text.
+- `p.folder(name, inside=, direction=)` is a folder or package drawn as an
+  area. Put folders inside folders and each box inside the folder it lives
+  in. Use `direction="column"` for a folder's files; arrows then run through
+  the space between neighboring folders. Choose this over a tree when the
+  relations between the files matter; choose the tree when only the layout
+  matters.
 - `p.tree(title, role, path=, show=[...], focus=, new=[...], gone=[...])` is a
   file tree. Pick a few folders and files that convey the layout; do not list
   everything. Each folder gets a gray "… N more" line for what was left out.

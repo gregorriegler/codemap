@@ -1,0 +1,26 @@
+import sys
+sys.path.insert(0, "skills/codemap/scripts")  # run from the repo root
+from draw import Picture
+p = Picture("simple-agent: where the event code lives", "Folders as boxes in boxes. Only the files that deal with events are shown.",
+            root="../simple-agent")
+pkg = p.folder("simple_agent")
+app = p.folder("application", inside=pkg, direction="column")
+events = p.box("events.py", "18 event classes", inside=app, fill="#fff9db")
+bus = p.box("event_bus.py", "EventBus, SimpleEventBus", inside=app)
+ser = p.box("event_serializer.py", "EventSerializer", inside=app)
+est = p.box("event_store.py", "EventStore protocol", inside=app)
+inf = p.folder("infrastructure", inside=pkg, direction="column")
+sub = p.box("subscribe_events.py", "wires handlers to the bus", inside=inf)
+fes = p.box("file_event_store.py", "FileEventStore", inside=inf)
+log = p.box("event_logger.py", "EventLogger", inside=inf)
+tx = p.folder("textual", inside=inf)
+wid = p.folder("widgets", inside=tx)
+tabs = p.box("agent_tabs.py", "AgentTabs draws events", inside=wid)
+main = p.box("main.py", "builds everything at startup", inside=pkg)
+p.arrow(main, sub, "calls", "uses")
+p.arrow(sub, bus, "subscribes on", "uses")
+p.arrow(sub, events, "names events", "depends")
+p.arrow(fes, ser, "uses", "depends")
+p.arrow(fes, est, "implements", "implements")
+p.arrow(tabs, events, "names events", "depends")
+p.save("/tmp/folders.drawio")

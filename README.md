@@ -112,6 +112,11 @@ step next to it.
 
 ![One step of a refactoring](docs/refactoring-step.png)
 
+**Folders as boxes in boxes.** Each file sits in the folder it lives in, and
+the arrows show how the files relate across folders.
+
+![Folders as nested areas](docs/folders.png)
+
 **A file tree.** A few folders and files, enough to show the layout, with a
 count of what was left out. A proposed layout shows what is new and what goes
 away.
@@ -144,6 +149,7 @@ The tool is `skills/codemap/scripts/codemap.py`.
 | `p.cls(...)` | a UML class box |
 | `p.code(...)` | a box with real code from a file, with line numbers |
 | `p.box(...)` | an object with its name and role |
+| `p.folder(...)` | a folder or package as an area; folders nest |
 | `p.tree(...)` | a file tree with only the entries you pick |
 | `p.area(...)` | a named container such as a layer or package |
 | `p.arrow(...)` | uses, depends, inherits, implements, has, owns |
@@ -152,7 +158,7 @@ The tool is `skills/codemap/scripts/codemap.py`.
 | `Book` | several pages in one file, for the steps of a refactoring |
 | `p.aligned(...)` | a code box with one row per key, for side-by-side lists |
 
-`examples/` has six scripts that draw pictures of
+`examples/` has seven scripts that draw pictures of
 https://github.com/gregorriegler/simple-agent, expected in a folder next to
 this one. The skill's `SKILL.md` explains the helpers and the rules for a good
 code map.

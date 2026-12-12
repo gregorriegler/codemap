@@ -21,7 +21,7 @@ import html, os, re, textwrap
 import xml.etree.ElementTree as ET
 
 CHAR_W, ROW_H, HEAD_H = 7.3, 18, 52
-GAP, AREA_PAD, AREA_HEAD, ROW_GAP, LANE_H = 28, 20, 36, 90, 24
+GAP, AREA_PAD, AREA_HEAD, ROW_GAP, LANE_H, FOLDER_GAP = 28, 20, 36, 90, 24, 110
 MONO = "Courier New,monospace"
 COLORS = {"keyword": "#cf222e", "builtin": "#0550ae", "string": "#0a3069",
           "comment": "#6e7781", "number": "#0550ae", "focus": "#8250df"}
@@ -400,6 +400,11 @@ class Picture:
             t.style += "fillColor=%s;strokeColor=%s;strokeWidth=3;%s" % (fill, line, "dashed=1;" if status == "gone" else "")
         self._marked = True
 
+    def folder(self, name, inside=None, direction="row"):
+        """A folder or package as an area. Put folders inside folders, and boxes inside
+        the folder they live in."""
+        return self.area("\U0001F4C1 " + name.rstrip("/") + "/", direction=direction, inside=inside)
+
     def new_row(self):
         """Start a new row: the next areas and loose boxes go below the current ones."""
         self._row += 1
@@ -524,16 +529,18 @@ class Picture:
             self._size(c)
         x = y = AREA_PAD
         wide = high = 0
-        for c in t.children:
+        for i, c in enumerate(t.children):
+            nxt = t.children[i + 1] if i + 1 < len(t.children) else None
+            gap = FOLDER_GAP if nxt is not None and (c.is_area or nxt.is_area) else GAP   # room for arrows between folders
             if t.direction == "column":
                 c.x, c.y = AREA_PAD, AREA_HEAD + y
                 y += c.h + GAP
                 wide, high = max(wide, c.w), y - GAP
             else:
                 c.x, c.y = x, AREA_HEAD + AREA_PAD
-                x += c.w + GAP
-                wide, high = x - GAP - AREA_PAD, max(high, c.h + AREA_PAD)
-        t.w = max(t.min_w, wide + 2 * AREA_PAD)
+                x += c.w + gap
+                wide, high = x - gap - AREA_PAD, max(high, c.h + AREA_PAD)
+        t.w = max(t.min_w, wide + 2 * AREA_PAD + (30 if t.direction == "column" else 0))
         t.h = AREA_HEAD + high + AREA_PAD + (0 if t.direction == "column" else 0)
         if not t.children:
             t.h = AREA_HEAD + 60
@@ -580,6 +587,40 @@ class Picture:
                 return True
         return False
 
+    def _corridor(self, s, t):
+        """An upright path for an arrow between two boxes that cannot be joined directly:
+        between the two folders they sit in, or along the right side when they share a column.
+        Returns (sides, low x, high x or None, key), or None when the way to it is not free."""
+        def outer(a, b):                 # the largest container of a that does not also hold b
+            holds_b, x = set(), b
+            while x is not None:
+                holds_b.add(x)
+                x = x.parent
+            while a.parent is not None and a.parent not in holds_b:
+                a = a.parent
+            return a
+        def free(y, x1, x2):             # no other box on the level stretch at height y
+            for o in self._leaves():
+                if o in (s, t):
+                    continue
+                ox1, oy1, ox2, oy2 = o.rect
+                if ox1 < x2 and ox2 > x1 and oy1 <= y <= oy2:
+                    return False
+            return True
+        A, B = outer(s, t), outer(t, s)
+        ax1, _, ax2, _ = A.rect
+        bx1, _, bx2, _ = B.rect
+        sy, ty = s.ay + s.h / 2, t.ay + t.h / 2
+        if bx1 - ax2 >= 16:
+            if free(sy, s.rect[2], bx1) and free(ty, ax2, t.rect[0]):
+                return ("right", "left"), ax2, bx1, (A.id, B.id)
+        elif ax1 - bx2 >= 16:
+            if free(sy, bx2, s.rect[0]) and free(ty, t.rect[2], ax1):
+                return ("left", "right"), bx2, ax1, (B.id, A.id)
+        elif s.parent is t.parent and s.parent is not None and s.parent.direction == "column":
+            return ("right", "right"), max(s.rect[2], t.rect[2]), None, ("beside", s.parent.id)
+        return None
+
     def _route(self):
         """Choose a side of each box for every arrow, spread the arrows along that
         side, and send arrows that would cross other boxes through a lane of
@@ -589,7 +630,7 @@ class Picture:
             s, t = a["s"], a["t"]
             sx1, sy1, sx2, sy2 = s.rect
             tx1, ty1, tx2, ty2 = t.rect
-            lane = None
+            lane = corridor = None
             if a["sa"] is not None or a["ta"] is not None:
                 # an end on a row touches the end of that row's text and leaves the box to the right,
                 # through the empty rest of the row; draw.io routes the rest
@@ -612,8 +653,12 @@ class Picture:
             elif sy1 >= ty2 and not self._blocked(s, t):
                 sides = ("top", "bottom")
             else:
-                sides, lane = ("bottom", "bottom"), True
-            plans.append({"arrow": a, "sides": sides, "lane": lane, "row": row})
+                corridor = self._corridor(s, t)
+                if corridor:
+                    sides = corridor[0]
+                else:
+                    sides, lane = ("bottom", "bottom"), True
+            plans.append({"arrow": a, "sides": sides, "lane": lane, "row": row, "corridor": corridor})
         # spread the arrows that share a side of a box, ordered by where the other end is
         slots = {}
         for p in plans:
@@ -644,6 +689,19 @@ class Picture:
                 if row is not None:              # step out of the box, each arrow a little further
                     k = out[end.id] = out.get(end.id, -1) + 1
                     p["points"].append((end.ax + end.w + 14 + 10 * k, end.ay + row[0]))
+        # arrows that share an upright corridor between two folders each get a place of their own in it
+        shared = {}
+        for p in plans:
+            if p.get("corridor"):
+                shared.setdefault(p["corridor"][3], []).append(p)
+        for users in shared.values():
+            ys = lambda p: (p["arrow"]["s"].ay + p["ports"][1] * p["arrow"]["s"].h,
+                            p["arrow"]["t"].ay + p["ports"][3] * p["arrow"]["t"].h)
+            users.sort(key=lambda p: min(ys(p)))
+            for k, p in enumerate(users):
+                _, lo, hi, _ = p["corridor"]
+                x = lo + (hi - lo) * (k + 1) / (len(users) + 1) if hi is not None else lo + 12 + 10 * k
+                p["points"] = [(x, ys(p)[0]), (x, ys(p)[1])]
         # every lane arrow in a gap gets a height of its own; short spans run closest to the row
         gaps = {}
         for p in plans:
