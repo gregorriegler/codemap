@@ -444,13 +444,15 @@ PAGE = r"""<!doctype html>
  html,body{margin:0;height:100%;font:14px system-ui,sans-serif;background:#f6f8fa}
  #bar{height:40px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#24292f;color:#fff}
  #bar b{font-size:15px} #status{opacity:.85} #spacer{flex:1}
- select,button{font:inherit;padding:3px 8px}
+ select,button{font:inherit;padding:3px 8px} button:disabled{opacity:.4}
  #notice{display:none;background:#fff8c5;color:#24292f;padding:6px 12px;border-bottom:1px solid #d4a72c}
  iframe{border:0;width:100%;height:calc(100% - 40px);display:block}
  body.note iframe{height:calc(100% - 40px - 33px)}
 </style></head><body>
 <div id="bar"><b>codemap</b><span id="ver"></span><span id="status">Starting the editor...</span>
- <span id="spacer"></span><label>Version <select id="pick"></select></label></div>
+ <span id="spacer"></span><button id="back" title="Older version">&#9664; Back</button>
+ <label>Version <select id="pick"></select></label>
+ <button id="fwd" title="Newer version">Forward &#9654;</button></div>
 <div id="notice"><span id="ntext"></span> <button id="nload">Load it</button> <button id="nkeep">Keep mine</button></div>
 <iframe id="ed"></iframe>
 <script>
@@ -480,11 +482,25 @@ function showLog() {
     pick.appendChild(o);
   }
   pick.value = loaded;
+  const vs = log.map(e => e.version), i = vs.indexOf(loaded);
+  document.getElementById('back').disabled = i <= 0;
+  document.getElementById('fwd').disabled = i < 0 || i >= vs.length - 1;
 }
+function go(n) {
+  if (n === loaded) return;
+  if (dirty && !confirm('You have unsaved changes. Open ' + name(n) + ' anyway?')) { pick.value = loaded; return; }
+  load(n);
+}
+function step(d) {
+  const vs = log.map(e => e.version), i = vs.indexOf(loaded) + d;
+  if (i >= 0 && i < vs.length) go(vs[i]);
+}
+document.getElementById('back').onclick = () => step(-1);
+document.getElementById('fwd').onclick = () => step(1);
 async function load(n) {
   const v = await api('/api/version/' + n);
   send({action: 'load', xml: v.xml, autosave: 1, title: name(n) + '.drawio'});
-  loaded = n; dirty = false; offered = n;
+  loaded = n; dirty = false; offered = Math.max(offered, n);
   verEl.textContent = name(n) + ' by ' + who(v.author);
   statusEl.textContent = v.note ? '"' + v.note + '"' : '';
   hideNotice(); showLog();
@@ -533,11 +549,7 @@ async function refresh(first) {
   showLog();
 }
 document.getElementById('nkeep').onclick = hideNotice;
-pick.onchange = () => {
-  const n = Number(pick.value);
-  if (dirty && !confirm('You have unsaved changes. Open ' + name(n) + ' anyway?')) { pick.value = loaded; return; }
-  load(n);
-};
+pick.onchange = () => go(Number(pick.value));
 setInterval(() => refresh().catch(() => {}), 1500);
 </script></body></html>
 """
