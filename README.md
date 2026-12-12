@@ -52,5 +52,5 @@ app (the folder `src/main/webapp` of https://github.com/jgraph/drawio):
 
 ## Examples
 
-`examples/` has two picture scripts for https://github.com/gregorriegler/simple-agent,
-expected in a folder next to this one: aligned lists, and class boxes mixed with code.
+`examples/` has three picture scripts for https://github.com/gregorriegler/simple-agent,
+expected in a folder next to this one: aligned lists, class boxes mixed with code, and a sequence.

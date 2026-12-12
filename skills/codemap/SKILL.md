@@ -115,6 +115,22 @@ The helpers:
 Things are placed left to right in the order you make them. `p.new_row()`
 starts a new row below. Order the boxes so that connected ones are neighbors.
 
+For an order of events, use `Sequence` from the same file:
+
+    from draw import Sequence
+    s = Sequence("A user prompt gets saved", root=".")
+    agent = s.actor("Agent", "application")
+    bus = s.actor("SimpleEventBus", "application")
+    s.call(agent, bus, "publish(event)")          # numbered step
+    s.code("SimpleEventBus.publish()", "delivers an event",
+           file="simple_agent/application/event_bus.py", lines=(31, 34))   # code behind that step
+    s.call(bus, bus, "look up handlers")          # a call to itself
+    s.reply(bus, agent)                           # dashed answer, not numbered
+    s.save("/tmp/saved.drawio")
+
+`s.code(...)` and `s.note(text)` attach to the step made just before them and
+appear in a column on the right, marked with that step's number.
+
 Use the helpers for the first draft only. After the user has saved a version,
 edit their file directly (step 6): plain `mxCell` XML, uncompressed, their
 ids and positions kept. Useful styles when editing by hand: a note is

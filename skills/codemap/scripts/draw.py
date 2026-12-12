@@ -524,3 +524,143 @@ def _cell(root, id, label, style, x, y, w, h, parent="1"):
     g = ET.SubElement(c, "mxGeometry", x="%d" % x, y="%d" % y, width="%d" % w, height="%d" % h)
     g.set("as", "geometry")
     return c
+
+# ---------------------------------------------------------------- sequence
+
+class Sequence:
+    """A sequence diagram: who calls whom, in order, top to bottom.
+
+        s = Sequence("An event gets saved", root=".")
+        agent = s.actor("Agent")
+        bus = s.actor("SimpleEventBus", "application")
+        s.call(agent, bus, "publish(event)")
+        s.code("what publish does", file="app/event_bus.py", lines=(31, 34))
+        s.reply(bus, agent)
+        s.save("saved.drawio")
+
+    Steps are numbered in the order they are made. Code and notes sit in a
+    column on the right and carry the number of the step they belong to.
+    """
+    STEP, HEAD = 44, 50
+
+    def __init__(self, title, subtitle="", root=".", numbered=True):
+        self.title, self.subtitle, self.numbered = title, subtitle, numbered
+        self._pic = Picture("", root=root)     # builds code boxes and notes for us
+        self.actors, self.steps, self.asides = [], [], []
+        self._t, self._n = self.HEAD + 40, 0
+
+    def actor(self, name, role=""):
+        """Someone who takes part: an object, a module, a person. Left to right in the order made."""
+        a = {"name": name, "role": role, "id": "actor-%d" % (len(self.actors) + 1), "i": len(self.actors),
+             "w": max(_text_w(name, 8.6), _text_w(role, 6.4), 130)}
+        self.actors.append(a)
+        return a
+
+    def _label(self, text):
+        self._n += 1
+        return ("%d. %s" % (self._n, text)) if self.numbered and text else text
+
+    def call(self, source, target, label=""):
+        """source calls target (solid line, filled arrowhead). Same actor twice: a call to itself."""
+        kind = "self" if source is target else "call"
+        self.steps.append({"s": source, "t": target, "label": self._label(label), "kind": kind, "y": self._t})
+        self._t += self.STEP + (16 if kind == "self" else 0)
+
+    def reply(self, source, target, label=""):
+        """source answers target (dashed line, open arrowhead). Not numbered."""
+        self.steps.append({"s": source, "t": target, "label": label, "kind": "reply", "y": self._t})
+        self._t += self.STEP
+
+    def code(self, title, role="", file=None, lines=None, text=None, focus=None, mark=()):
+        """Real code behind the step just made. Shown at the right, marked with the step's number."""
+        box = self._pic.code(self._tag(title), role, file=file, lines=lines, text=text, focus=focus, mark=mark)
+        self.asides.append({"box": box, "y": self._t - self.STEP})
+
+    def note(self, text):
+        """A remark about the step just made. Shown at the right, marked with the step's number."""
+        self.asides.append({"box": self._pic.note(self._tag(text)), "y": self._t - self.STEP})
+
+    def _tag(self, text):
+        return "%d · %s" % (self._n, text) if self.numbered and self._n else text
+
+    def save(self, path):
+        # room between neighbors: enough for the longest label that runs between them
+        n = len(self.actors)
+        gaps = [max(190, (self.actors[i]["w"] + self.actors[i + 1]["w"]) / 2 + 40) for i in range(n - 1)]
+        for st in self.steps:
+            i, j = sorted((st["s"]["i"], st["t"]["i"]))
+            if j - i == 1:
+                gaps[i] = max(gaps[i], len(st["label"]) * 6.6 + 50)
+            elif j == i and i < n - 1:
+                gaps[i] = max(gaps[i], len(st["label"]) * 6.6 + 90 + self.actors[i + 1]["w"] / 2)
+        x = 40 + self.actors[0]["w"] / 2
+        for i, a in enumerate(self.actors):
+            a["cx"] = x
+            if i < n - 1:
+                x += gaps[i]
+        height = self._t + 20
+        last_self = max([len(st["label"]) * 6.6 + 60 for st in self.steps
+                         if st["kind"] == "self" and st["s"]["i"] == n - 1] or [0])
+        aside_x = self.actors[-1]["cx"] + max(self.actors[-1]["w"] / 2, last_self) + 70
+        top = 110
+
+        mxfile = ET.Element("mxfile", host="codemap")
+        diagram = ET.SubElement(mxfile, "diagram", id="sequence", name=self.title[:40] or "Sequence")
+        model = ET.SubElement(diagram, "mxGraphModel", dx="1600", dy="900", grid="1", gridSize="10", guides="1",
+                              tooltips="1", connect="1", arrows="1", fold="1", page="0", pageScale="1",
+                              math="0", shadow="0")
+        root = ET.SubElement(model, "root")
+        ET.SubElement(root, "mxCell", id="0")
+        ET.SubElement(root, "mxCell", id="1", parent="0")
+        head = '<b style="font-size:24px">%s</b>' % html.escape(self.title)
+        if self.subtitle:
+            head += '<br><span style="color:#555;font-size:14px">%s</span>' % html.escape(self.subtitle)
+        _cell(root, "title", head, "text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;",
+              40, 30, max(600, _text_w(self.subtitle, 7.5), _text_w(self.title, 14)), 70)
+        for a in self.actors:
+            label = "<b>%s</b>" % html.escape(a["name"])
+            if a["role"]:
+                label += '<br><span style="color:#555;font-size:11px">%s</span>' % html.escape(a["role"])
+            _cell(root, a["id"], label,
+                  "shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;"
+                  "collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=%d;"
+                  "fillColor=#ffffff;strokeColor=#343a40;" % self.HEAD,
+                  a["cx"] - a["w"] / 2, top, a["w"], height)
+
+        def edge(id, label, style, s, t, y1, y2, points=()):
+            style += ("exitX=0.5;exitY=%.4f;exitDx=0;exitDy=0;exitPerimeter=0;"
+                      "entryX=0.5;entryY=%.4f;entryDx=0;entryDy=0;entryPerimeter=0;" % (y1 / height, y2 / height))
+            e = ET.SubElement(root, "mxCell", id=id, value=label, style=style, edge="1", parent="1",
+                              source=s["id"], target=t["id"])
+            g = ET.SubElement(e, "mxGeometry", relative="1")
+            g.set("as", "geometry")
+            if points:
+                arr = ET.SubElement(g, "Array")
+                arr.set("as", "points")
+                for px, py in points:
+                    ET.SubElement(arr, "mxPoint", x="%d" % px, y="%d" % py)
+
+        base = "html=1;rounded=0;curved=0;fontSize=12;labelBackgroundColor=#ffffff;strokeWidth=1.5;"
+        for k, st in enumerate(self.steps, 1):
+            y = st["y"]
+            if st["kind"] == "self":
+                cx = st["s"]["cx"]
+                edge("step-%d" % k, st["label"], base + "endArrow=block;endFill=1;align=left;spacingLeft=6;"
+                     "edgeStyle=orthogonalEdgeStyle;", st["s"], st["t"], y, y + 22,
+                     [(cx + 36, top + y), (cx + 36, top + y + 22)])
+            elif st["kind"] == "reply":
+                edge("step-%d" % k, st["label"], base + "dashed=1;endArrow=open;endSize=9;verticalAlign=bottom;",
+                     st["s"], st["t"], y, y)
+            else:
+                edge("step-%d" % k, st["label"], base + "endArrow=block;endFill=1;verticalAlign=bottom;",
+                     st["s"], st["t"], y, y)
+        cursor = top + self.HEAD + 10
+        for k, a in enumerate(self.asides, 1):
+            b = a["box"]
+            by = max(top + a["y"] - 16, cursor)
+            cursor = by + b.h + 24
+            _cell(root, "aside-%d" % k, b.label, b.style, aside_x, by, b.w, b.h)
+        ET.indent(mxfile)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(ET.tostring(mxfile, encoding="unicode"))
+        return path
