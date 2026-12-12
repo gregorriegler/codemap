@@ -137,7 +137,7 @@ class Thing:
         k = key.strip("/") if isinstance(key, str) else key
         if k not in self.rows:
             raise ValueError("%r is not a row of %s; rows are: %s" % (key, self.id, ", ".join(map(str, self.rows))))
-        return Anchor(self, self.rows[k])
+        return Anchor(self, *self.rows[k])
 
     @property
     def rect(self):
@@ -145,8 +145,8 @@ class Thing:
 
 class Anchor:
     """One row of a box, as the end of an arrow. Made by box.line(...)."""
-    def __init__(self, thing, dy):
-        self.thing, self.dy = thing, dy
+    def __init__(self, thing, dy, x1, x2):
+        self.thing, self.dy, self.x1, self.x2 = thing, dy, x1, x2   # height of the row; where its text starts and ends
 
 class Picture:
     def __init__(self, title, subtitle="", root="."):
@@ -200,7 +200,9 @@ class Picture:
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
         t = self._add(title, label, style, w, h, inside)
-        t.rows = {first + i: _row_y(i) for i in range(len(code))}
+        g = 8 + gutter * CHAR_W
+        t.rows = {first + i: (_row_y(i), g + (len(l) - len(l.lstrip())) * CHAR_W, g + len(l) * CHAR_W)
+                  for i, l in enumerate(code)}
         return t
 
     def find(self, file, pattern, lines=None):
@@ -255,7 +257,8 @@ class Picture:
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
         t = self._add(title, label, style, w, h, inside)
-        t.rows = {k: _row_y(i) for i, k in enumerate(keys)}
+        g = 8 + (6 if numbers else 0) * CHAR_W
+        t.rows = {k: (_row_y(i), g, g + len(texts[i]) * CHAR_W) for i, k in enumerate(keys)}
         return t
 
     def tree(self, title, role="", path=".", show=(), inside=None, focus=None, new=(), gone=(), fill="#ffffff"):
@@ -314,7 +317,7 @@ class Picture:
                     self._marked = True
                 elif focus_re and focus_re.search(k[-1]):
                     style += "color:%s;font-weight:bold;" % COLORS["focus"]
-                row_of["/".join(k)] = len(rows)
+                row_of["/".join(k)] = (len(rows), len(branch), len(branch + name) + (1 if nodes[k] else 0))
                 rows.append((branch + name, '<span style="color:#afb8c1">%s</span><span style="%s">%s</span>'
                              % (branch, style, html.escape(name))))
                 if nodes[k]:
@@ -332,7 +335,7 @@ class Picture:
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
         t = self._add(title, label, style, w, h, inside)
-        t.rows = {k: _row_y(i) for k, i in row_of.items()}
+        t.rows = {k: (_row_y(i), 10 + a * CHAR_W, 10 + b * CHAR_W) for k, (i, a, b) in row_of.items()}
         return t
 
     def note(self, text, inside=None, color="#555555"):
@@ -415,8 +418,8 @@ class Picture:
             raise ValueError("kind must be one of: " + ", ".join(ARROWS))
         if status:
             color, self._marked = STATUS[status][0], True
-        sa = source.dy if isinstance(source, Anchor) else None
-        ta = target.dy if isinstance(target, Anchor) else None
+        sa = (source.dy, source.x1, source.x2) if isinstance(source, Anchor) else None
+        ta = (target.dy, target.x1, target.x2) if isinstance(target, Anchor) else None
         source = source.thing if isinstance(source, Anchor) else source
         target = target.thing if isinstance(target, Anchor) else target
         self.arrows.append({"s": source, "t": target, "label": label, "kind": kind, "color": color,
@@ -475,6 +478,12 @@ class Picture:
                 style += "strokeColor=%s;fontColor=%s;" % (a["color"], a["color"])
             if a.get("bold"):
                 style += "strokeWidth=3;"
+            if a["sa"] is not None and "startArrow" not in style:
+                style += "startArrow=oval;startFill=1;startSize=6;"
+            if a["sa"] is not None:
+                style += "exitPerimeter=0;"
+            if a["ta"] is not None:
+                style += "entryPerimeter=0;"
             e = ET.SubElement(root, "mxCell", id="arrow-%d" % (i + 1), value=a["label"], style=style, edge="1",
                               parent="1", source=a["s"].id, target=a["t"].id)
             g = ET.SubElement(e, "mxGeometry", relative="1")
@@ -582,8 +591,10 @@ class Picture:
             tx1, ty1, tx2, ty2 = t.rect
             lane = None
             if a["sa"] is not None or a["ta"] is not None:
-                # an end that sits on one row leaves through the side of its box; draw.io routes the rest
-                sides = (_facing(s, t, a["sa"] is not None), _facing(t, s, a["ta"] is not None))
+                # an end on a row touches the end of that row's text and leaves the box to the right,
+                # through the empty rest of the row; draw.io routes the rest
+                sides = ("right" if a["sa"] is not None else _facing(s, t, True),
+                         "right" if a["ta"] is not None else _facing(t, s, True))
                 plans.append({"arrow": a, "sides": sides, "lane": None, "row": s.row})
                 continue
             room = len(a["label"]) * 6.6 + 24 if a["label"] else 0   # a label needs this much space between boxes
@@ -616,15 +627,23 @@ class Picture:
             users.sort(key=lambda u: (u[2].ax + u[2].w / 2) if horiz else (u[2].ay + u[2].h / 2))
             for i, (p, end, other) in enumerate(users):
                 frac[(id(p), end.id, side)] = (i + 1) / (len(users) + 1)
-        def port(p, end, side, dy=None):
-            f = dy / end.h if dy is not None else frac[(id(p), end.id, side)]
+        def port(p, end, side, row=None):
+            if row is not None:      # the arrow touches the text of that row, not the edge of the box
+                dy, x1, x2 = row
+                return ((x2 + 8) / end.w, dy / end.h)
+            f = frac[(id(p), end.id, side)]
             return {"left": (0, f), "right": (1, f), "top": (f, 0), "bottom": (f, 1)}[side]
+        out = {}
         for p in plans:
             a = p["arrow"]
             ex, ey = port(p, a["s"], p["sides"][0], a["sa"])
             nx, ny = port(p, a["t"], p["sides"][1], a["ta"])
             p["ports"], p["points"] = (ex, ey, nx, ny), []
             p["xs"] = (a["s"].ax + ex * a["s"].w, a["t"].ax + nx * a["t"].w)
+            for end, row in ((a["s"], a["sa"]), (a["t"], a["ta"])):
+                if row is not None:              # step out of the box, each arrow a little further
+                    k = out[end.id] = out.get(end.id, -1) + 1
+                    p["points"].append((end.ax + end.w + 14 + 10 * k, end.ay + row[0]))
         # every lane arrow in a gap gets a height of its own; short spans run closest to the row
         gaps = {}
         for p in plans:
@@ -650,11 +669,19 @@ def _row_y(i):
     """Height of the middle of row i inside a box with a head and rows."""
     return HEAD_H + 4 + i * ROW_H + ROW_H / 2
 
-def _facing(me, other, on_row):
-    """The side of `me` that an arrow to `other` should use."""
+def _facing(me, other, from_right_edge):
+    """The side of `me` that an arrow to `other` should use. With from_right_edge,
+    the arrow comes from just right of `other` (it left that box through a row)."""
     mx1, my1, mx2, my2 = me.rect
     ox1, oy1, ox2, oy2 = other.rect
-    if on_row or ox1 >= mx2 or ox2 <= mx1:
+    if from_right_edge:
+        x = ox2 + 14
+        if x <= mx1:
+            return "left"
+        if x >= mx2:
+            return "right"
+        return "top" if oy1 < my1 else "bottom"
+    if ox1 >= mx2 or ox2 <= mx1:
         return "right" if ox1 + ox2 >= mx1 + mx2 else "left"
     return "bottom" if oy1 >= my1 else "top"
 
