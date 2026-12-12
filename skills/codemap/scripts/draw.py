@@ -285,7 +285,7 @@ class Picture:
                     text = "… %d more" % n
                     rows.append((branch + text, '<span style="color:#afb8c1">%s%s</span>' % (branch, text)))
                     continue
-                name = k[-1] + ("/" if nodes[k] else "")
+                name = ("\U0001F4C1 " if nodes[k] else "") + k[-1] + ("/" if nodes[k] else "")
                 style = "font-weight:bold;" if nodes[k] else ""
                 if k in new_set:
                     style += "color:%s;" % STATUS["new"][0]
@@ -301,13 +301,14 @@ class Picture:
                 if nodes[k]:
                     walk(k, prefix + ("    " if last else "│   "))
         top = os.path.basename(os.path.normpath(base)) + "/"
+        top = "\U0001F4C1 " + top
         rows.append((top, "<b>%s</b>" % html.escape(top)))
         walk((), "")
         body = "".join('<div style="height:%dpx;line-height:%dpx;white-space:pre;padding-left:10px">%s</div>'
                        % (ROW_H, ROW_H, r[1]) for r in rows)
         label = (_head(title, role, border=True) +
                  '<div style="font-family:%s;font-size:12px;padding-top:4px">%s</div>' % (MONO, body))
-        w = max(max(len(r[0]) for r in rows) * CHAR_W + 32, _text_w(title, 8.6), _text_w(role, 6.4))
+        w = max(max(len(r[0]) + 2 for r in rows) * CHAR_W + 32, _text_w(title, 8.6), _text_w(role, 6.4))
         h = HEAD_H + len(rows) * ROW_H + 12
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
