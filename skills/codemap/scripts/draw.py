@@ -240,6 +240,79 @@ class Picture:
                  "fillColor=%s;strokeColor=#343a40;" % fill)
         return self._add(title, label, style, w, h, inside)
 
+    def tree(self, title, role="", path=".", show=(), inside=None, focus=None, new=(), gone=(), fill="#ffffff"):
+        """A file tree that shows only the folders and files you pick, enough to
+        convey what the layout looks like. Under each folder, a gray line says how
+        many real entries were left out.
+
+        path    the folder the tree starts at, relative to root
+        show    the paths to show, relative to `path`; end a folder with "/"
+        focus   regular expression; matching names are shown in the focus color
+        new     paths that do not exist yet (a proposal), shown in green
+        gone    paths that would go away, shown in red and struck through
+        """
+        base = os.path.join(self.root, path)
+        nodes = {}                                   # path tuple -> is it a folder
+        for item in list(show) + list(new) + list(gone):
+            parts = tuple(x for x in item.strip("/").split("/") if x)
+            for i in range(1, len(parts) + 1):
+                nodes[parts[:i]] = nodes.get(parts[:i], False) or i < len(parts) or item.endswith("/")
+        for parts in nodes:
+            if os.path.isdir(os.path.join(base, *parts)):
+                nodes[parts] = True
+        norm = lambda items: {tuple(x for x in i.strip("/").split("/") if x) for i in items}
+        new_set, gone_set = norm(new), norm(gone)
+        focus_re = re.compile(focus) if focus else None
+
+        def hidden(folder):
+            """How many real entries of a folder are not shown."""
+            full = os.path.join(base, *folder)
+            if not os.path.isdir(full):
+                return 0
+            real = [n for n in os.listdir(full) if not n.startswith(".") and n != "__pycache__"]
+            return sum(1 for n in real if folder + (n,) not in nodes)
+
+        rows = []                                    # (plain text, html)
+        def walk(folder, prefix):
+            kids = sorted((k for k in nodes if len(k) == len(folder) + 1 and k[:len(folder)] == folder),
+                          key=lambda k: (not nodes[k], k[-1].lower()))
+            more = hidden(folder)
+            entries = [(k, None) for k in kids] + ([(None, more)] if more else [])
+            for i, (k, n) in enumerate(entries):
+                last = i == len(entries) - 1
+                branch = prefix + ("└── " if last else "├── ")
+                if k is None:
+                    text = "… %d more" % n
+                    rows.append((branch + text, '<span style="color:#afb8c1">%s%s</span>' % (branch, text)))
+                    continue
+                name = k[-1] + ("/" if nodes[k] else "")
+                style = "font-weight:bold;" if nodes[k] else ""
+                if k in new_set:
+                    style += "color:%s;" % STATUS["new"][0]
+                    name += "   (new)"
+                    self._marked = True
+                elif k in gone_set:
+                    style += "color:%s;text-decoration:line-through;" % STATUS["gone"][0]
+                    self._marked = True
+                elif focus_re and focus_re.search(k[-1]):
+                    style += "color:%s;font-weight:bold;" % COLORS["focus"]
+                rows.append((branch + name, '<span style="color:#afb8c1">%s</span><span style="%s">%s</span>'
+                             % (branch, style, html.escape(name))))
+                if nodes[k]:
+                    walk(k, prefix + ("    " if last else "│   "))
+        top = os.path.basename(os.path.normpath(base)) + "/"
+        rows.append((top, "<b>%s</b>" % html.escape(top)))
+        walk((), "")
+        body = "".join('<div style="height:%dpx;line-height:%dpx;white-space:pre;padding-left:10px">%s</div>'
+                       % (ROW_H, ROW_H, r[1]) for r in rows)
+        label = (_head(title, role, border=True) +
+                 '<div style="font-family:%s;font-size:12px;padding-top:4px">%s</div>' % (MONO, body))
+        w = max(max(len(r[0]) for r in rows) * CHAR_W + 32, _text_w(title, 8.6), _text_w(role, 6.4))
+        h = HEAD_H + len(rows) * ROW_H + 12
+        style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
+                 "fillColor=%s;strokeColor=#343a40;" % fill)
+        return self._add(title, label, style, w, h, inside)
+
     def note(self, text, inside=None, color="#555555"):
         """A free piece of text, placed like a box."""
         parts = text.split("\n")
@@ -358,9 +431,9 @@ class Picture:
         if self.subtitle:
             head += '<br><span style="color:#555;font-size:14px">%s</span>' % html.escape(self.subtitle)
         if self._marked:
-            head += ('<br><span style="font-size:13px"><span style="color:%s">&#9632; new in this step</span>'
-                     ' &nbsp; <span style="color:%s">&#9632; changes in this step</span>'
-                     ' &nbsp; <span style="color:%s">&#9632; goes away in this step</span></span>'
+            head += ('<br><span style="font-size:13px"><span style="color:%s">&#9632; new</span>'
+                     ' &nbsp; <span style="color:%s">&#9632; changes</span>'
+                     ' &nbsp; <span style="color:%s">&#9632; goes away</span></span>'
                      % (STATUS["new"][0], STATUS["changed"][0], STATUS["gone"][0]))
         _cell(root, "title", head, "text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;",
               40, 20, max(600, _text_w(self.subtitle, 7.5), _text_w(self.title, 14)), 90)

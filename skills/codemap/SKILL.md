@@ -111,6 +111,12 @@ The helpers:
   that defines them: `keys = list(p.find(file, pattern))`. Use this whenever
   several places repeat a similar list; gaps and drift then show by themselves.
 - `p.note(text, inside=)` is a free piece of text.
+- `p.tree(title, role, path=, show=[...], focus=, new=[...], gone=[...])` is a
+  file tree. Pick a few folders and files that convey the layout; do not list
+  everything. Each folder gets a gray "… N more" line for what was left out.
+  `new=` and `gone=` show a proposed layout: paths that would be added (green)
+  or go away (red, struck through). Use it whenever the question touches where
+  code lives, because folders and packages are something to agree on too.
 - `p.area(name, note=, direction="row"|"column")` is a container. Make each
   area once.
 - `p.arrow(source, target, label, kind=)` with kind `uses`, `depends`,
