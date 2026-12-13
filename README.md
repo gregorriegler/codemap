@@ -4,6 +4,8 @@
 
 **Align with your coding agent on design, through drawing.**
 
+![The editor: the picture on the left, the tools on the right](docs/editor.png)
+
 Design is hard to talk about in text. A chat about architecture turns into
 long explanations that neither side can check. A picture can be checked at a
 glance.
@@ -194,8 +196,6 @@ this one. The skill's `SKILL.md` explains the helpers and the rules for a good
 code map.
 
 ## The editor
-
-![The editor: the picture on the left, the tools on the right](docs/editor.png)
 
 The picture fills the page and the tools sit on the right. What you add is
 purple, which says that you drew it and nothing more; orange, green and red
