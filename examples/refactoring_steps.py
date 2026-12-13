@@ -1,66 +1,68 @@
+"""A refactoring as a flip book: from "any function can be a handler" to a named
+EventHandler, in small steps that each leave the system working.
+
+Page 0 shows today and points at the problem in orange. Every step page shows its
+whole change like a code diff: red lines are removed, green lines are added."""
 import sys
 sys.path.insert(0, "skills/codemap/scripts")  # run from the repo root
 from draw import Book, removed, added
-
-book = Book(root="../simple-agent/simple_agent")
+b = Book(root="../simple-agent")
 PAGES = [
-    ("Today", "Six places name the event classes one by one."),
-    ("Step 1: bus also calls base-class handlers", "A handler subscribed to AgentEvent now receives every event. Nothing else changes yet."),
-    ("Step 2: logging subscribes once", "The logger subscribes to AgentEvent. Its list of 12 names goes away."),
-    ("Step 3: each event says if it is saved", "Persistence subscribes once and asks the event. Its list of 14 names goes away."),
-    ("Step 4: serializer reads the fields", "to_dict and from_dict work from the dataclass fields. Two lists of 15 names go away."),
-    ("Step 5: UI subscribes once", "The UI forwards every event. Its list of 17 names goes away."),
-    ("Target", "events.py is the one list. Only the tab drawing still names events, because it draws each one differently."),
+ ("0 Today", "Orange shows what we are talking about. Nothing changes on this page."),
+ ("1 Subscribe once", "The bus takes a list of event types. Each handler is subscribed in one line."),
+ ("2 Add EventHandler", "The protocol exists. The bus accepts both functions and handlers, so nothing breaks."),
+ ("3 First handler class", "StoreEvents is the first real handler. Everything else is untouched."),
+ ("4 Convert the rest", "One subscriber per commit becomes a handler class."),
+ ("5 Handlers only", "No function is left, so the bus stops accepting them."),
+ ("Target", "Every handler has a name and says that it is a handler."),
 ]
-NEW_PUBLISH = """
-def publish(self, event: AgentEvent) -> None:
-    for event_type in type(event).__mro__:
-        for handler in list(self._handlers.get(event_type, [])):
-            handler(event)
-"""
-PUBLISH_DIFF = """
-def publish(self, event: AgentEvent) -> None:
-    event_type = type(event)
-    for handler in list(self._handlers.get(event_type, [])):
-        handler(event)
-    for event_type in type(event).__mro__:
-        for handler in list(self._handlers.get(event_type, [])):
-            handler(event)
-"""
-NOTES = {
-    2: "To decide: today 6 events are not logged. After this step all 18 are.",
-    3: "14 of 18 events get  persisted = True.  The other 4 stay unsaved, as today.",
-    4: "Fields that are objects (AgentId, ToolCall, ToolResult) need one converter per type, not per event.\nThe 3 events that cannot be serialized today become serializable.",
-    5: "Today the UI receives 17 of 18 events. After this step it receives all 18 and AgentTabs ignores what it does not draw.",
-}
 for i, (title, sub) in enumerate(PAGES):
-    step = i if 1 <= i <= 5 else None          # which step this page shows, if any
-    done = lambda k: i > k or i == 6           # is step k finished before this page?
-    p = book.page(title, sub)
-    def role(k, old, new):                     # the role line of a box that step k changes
-        return [removed(old), added(new)] if i == k else (new if i > k else old)
+    p = b.page(title, sub)
+    def ch(*steps):
+        """Lines for a text that changes over the steps: (step, text) pairs, text None means gone."""
+        prev = cur = None
+        at = -1
+        for k, text in steps:
+            if k <= i:
+                prev, cur, at = cur, text, k
+        if at == i and i > 0:
+            return ([removed(prev)] if prev else []) + ([added(cur)] if cur else [])
+        return [cur] if cur else []
     app = p.area("Application", note="simple_agent/application")
-    events = p.box("events.py", ["18 event classes", added("each says if it is saved") if i == 3 else ("each says if it is saved" if i > 3 else "")], inside=app, width=340)
-    ser = p.box("EventSerializer", role(4, "to_dict and from_dict each name 15 events", "reads the fields of the dataclass"), inside=app, width=300)
-    if i == 0:
-        bus = p.code("SimpleEventBus.publish()", "calls handlers of the exact class only", "application/event_bus.py", (31, 34), inside=app, mark=(32,), width=560)
-    elif i == 1:
-        bus = p.code("SimpleEventBus.publish()", "also calls handlers of base classes (proposed)", text=PUBLISH_DIFF, inside=app, width=560,
-                     removed=(2, 3, 4), added=(5, 6, 7))
-    else:
-        bus = p.code("SimpleEventBus.publish()", "also calls handlers of base classes", text=NEW_PUBLISH, inside=app, width=560)
+    ebus = p.cls("EventBus", [], ch((0, "+ subscribe(event_type, handler: Callable)"), (1, "+ subscribe_all(event_types, handler: Callable)"),
+                                    (2, "+ subscribe_all(event_types, handler: EventHandler | Callable)"), (5, "+ subscribe_all(event_types, handler: EventHandler)"))
+                 + ["+ publish(event: AgentEvent)"], inside=app, stereotype="protocol")
+    sbus = p.cls("SimpleEventBus", ch((0, "- handlers: dict[type, list[Callable]]"), (2, "- handlers: dict[type, list[EventHandler]]")),
+                 ch((0, "+ subscribe(event_type, handler)"), (1, "+ subscribe_all(event_types, handler)")) + ["+ publish(event)"]
+                 + ch((2, "- wrap(function): EventHandler"), (5, None)), inside=app)
+    handler = p.cls("EventHandler", [], ["+ handle(event: AgentEvent)"], inside=app, stereotype="protocol") if i >= 2 else None
+    estore = p.cls("EventStore", [], ["+ persist(event: AgentEvent)"], inside=app, stereotype="protocol")
     p.new_row()
     inf = p.area("Infrastructure", note="simple_agent/infrastructure")
-    tabs = p.box("AgentTabs.handle_event()", "draws each event in the agent's tab", inside=inf, width=280)
-    ui = p.box("subscribe_events(): UI", role(5, "subscribes 17 event classes", "subscribes once to AgentEvent"), inside=inf, width=280)
-    save = p.box("subscribe_persistence()", role(3, "subscribes 14 event classes", "subscribes once, asks event.persisted"), inside=inf, width=280)
-    log = p.box("subscribe_events(): logging", role(2, "subscribes 12 event classes", "subscribes once to AgentEvent"), inside=inf, width=280)
-    # the arrows that this refactoring is about: who names the event classes
-    for k, box, label in ((2, log, "names 12 of 18"), (3, save, "names 14 of 18"), (4, ser, "names 15 of 18, twice"), (5, ui, "names 17 of 18")):
-        if not done(k):
-            p.arrow(box, events, label, "depends", status="removed" if step == k else None)
-    p.arrow(tabs, events, "names 17 of 18", "depends")
-    if step in NOTES:
+    wire = p.cls("subscribe_persistence()", [], ch((0, "14 lines: event_bus.subscribe(SomeEvent, event_store.persist)"),
+                                                   (1, "event_bus.subscribe_all(SAVED_EVENTS, event_store.persist)"),
+                                                   (3, "event_bus.subscribe_all(SAVED_EVENTS, StoreEvents(event_store))")), inside=inf)
+    others = p.box("other subscribers", ch((0, "40 more subscribe lines, functions and methods"), (1, "one subscribe_all line each, functions and methods"),
+                                           (4, "one subscribe_all line each, handler classes")), inside=inf)
+    se = p.cls("StoreEvents", ["- store: EventStore"], ["+ handle(event)"], inside=inf) if i >= 3 else None
+    fstore = p.cls("FileEventStore", [], ["+ persist(event: AgentEvent)"], inside=inf)
+    if i == 2: p.mark(handler, "added")
+    if i == 3: p.mark(se, "added")
+    if i == 0: p.mark(wire, "look")
+    p.arrow(sbus, ebus, "", "implements")
+    p.arrow(fstore, estore, "", "implements")
+    p.arrow(wire, ebus, "subscribes", "uses")
+    p.arrow(others, ebus, "subscribe", "uses")
+    if i <= 3:
+        p.arrow(sbus, fstore, "calls persist as a handler, at run time", "depends", status={0: "look", 3: "removed"}.get(i))
+    if handler:
+        p.arrow(sbus, handler, "handle(event)", "uses", status="added" if i == 2 else None)
+    if se:
+        p.arrow(se, handler, "", "implements", status="added" if i == 3 else None)
+        p.arrow(se, estore, "persist(event)", "uses", status="added" if i == 3 else None)
+    if i >= 4:
+        p.arrow(others, handler, "", "implements", status="added" if i == 4 else None)
+    if i == 0:
         p.new_row()
-        p.note(NOTES[step])
-book.save("/tmp/plan.drawio")
+        p.note("Two things to look at. Nothing in the code says that persist() is an event handler, it only fits.\nAnd the same handler is subscribed again and again, once per event type.", color="#bc4c00")
+b.save("/tmp/plan.drawio")

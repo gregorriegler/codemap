@@ -114,11 +114,20 @@ step next to it.
 ![A sequence](docs/sequence.png)
 
 **A refactoring as a flip book.** One page per small step, from "Today" to
-"Target". Each page shows its change like a code diff: green is added, red is
-removed. Orange is kept for "look here", to point at a problem before
-anything changes.
+"Target". The first page changes nothing. It shows what exists and points at
+the problem in orange, which means "look here".
 
-![One step of a refactoring](docs/refactoring-step.png)
+![Today, with the problem pointed out in orange](docs/refactoring-look.png)
+
+Every step then shows its whole change on one page, like a code diff: red
+lines are removed, green lines are added. You never have to remember the page
+before.
+
+![One step of a refactoring, shown as a diff](docs/refactoring-step.png)
+
+This example came out of a real round: the map showed that nothing in the
+code says which functions are event handlers, and the flip book is the way
+there in five small steps.
 
 **Folders as boxes in boxes.** Each file sits in the folder it lives in, and
 the arrows show how the files relate across folders.
@@ -164,6 +173,8 @@ The tool is `skills/codemap/scripts/codemap.py`.
 | `p.note(...)` | free text |
 | `Sequence` | a sequence diagram with code attached to steps |
 | `Book` | several pages in one file, for the steps of a refactoring |
+| `removed(...)`, `added(...)` | a line that a step takes away or adds, red or green |
+| `p.mark(box, "look")` | orange: this is what we are talking about |
 | `p.aligned(...)` | a code box with one row per key, for side-by-side lists |
 
 `examples/` has seven scripts that draw pictures of
