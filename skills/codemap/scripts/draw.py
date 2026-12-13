@@ -681,6 +681,8 @@ class Picture:
                 sides = ("top", "bottom")
             else:
                 corridor = self._corridor(s, t)
+                if corridor and corridor[2] is not None and corridor[2] - corridor[1] < room:
+                    corridor = None      # the label would not fit between the two, so take a lane
                 if corridor:
                     sides = corridor[0]
                 else:
