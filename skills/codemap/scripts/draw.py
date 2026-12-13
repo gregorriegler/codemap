@@ -35,15 +35,15 @@ class _Diff(str):
     status = None
 
 
-def old(text):
+def removed(text):
     """A member line that goes away in this step: shown red and struck through.
-    Use inside the fields or methods of `cls`, right above its `new(...)` line."""
+    Use inside the fields or methods of `cls`, right above its `added(...)` line."""
     line = _Diff(text)
     line.status = "gone"
     return line
 
 
-def new(text):
+def added(text):
     """A member line that this step adds: shown green."""
     line = _Diff(text)
     line.status = "new"
@@ -383,7 +383,7 @@ class Picture:
         """A UML class box: name, fields, methods, with divider lines.
         Write members as UML text, such as "- handlers: dict" or "+ publish(event)".
         `stereotype` is for example "interface" or "protocol"; `abstract` sets the name in italics.
-        For a refactoring step, wrap a member in `old(...)` or `new(...)` to show the change as a diff."""
+        For a refactoring step, wrap a member in `removed(...)` or `added(...)` to show the change as a diff."""
         title = html.escape(name)
         if abstract:
             title = "<i>%s</i>" % title

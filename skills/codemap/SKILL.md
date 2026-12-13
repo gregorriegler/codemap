@@ -185,8 +185,8 @@ on the page of its step and absent afterwards. Every page must show its
 whole change by itself, like a code diff: the user must never have to
 remember the previous page. Inside a box, keep the old line in red and struck
 through, and put the new line in green right below it:
-`p.cls("Bus", [], [old("+ subscribe(type, fn)"), new("+ subscribe(type, handler)")])`,
-with `from draw import Book, old, new`. Put open decisions and
+`p.cls("Bus", [], [removed("+ subscribe(type, fn)"), added("+ subscribe(type, handler)")])`,
+with `from draw import Book, removed, added`. Put open decisions and
 behavior changes of a step in a `p.note(...)` on that page.
 `examples/refactoring_steps.py` shows the pattern.
 
