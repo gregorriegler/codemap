@@ -46,7 +46,7 @@ The agent receives this picture, and this list:
 
 **3. The agent answers with a new picture.** It does not keep your scribbles.
 It reads what you meant, changes its script, and redraws: the two lines are
-highlighted, the log file appears as the only place that hears about the
+marked in orange, the log file appears as the only place that hears about the
 error, and a note says what that means for the caller.
 
 ![The agent's answer](docs/story-3-agent-answers.png)
@@ -93,7 +93,7 @@ command is then `/codemap`:
 1. The agent reads the code and writes a short script that draws the picture.
 2. `codemap.py put` stores it as the next version in `~/.codemap/<project path>/`
    and opens the editor. A tab that is already open switches to the new version.
-3. `codemap.py wait` blocks until you press Save.
+3. `codemap.py wait` runs in the background until you press Save.
 4. On your save, the agent gets a list of what changed in plain words
    (added, removed, moved, renamed, reconnected) and a PNG of your version,
    so it also sees what you drew by hand.
@@ -146,8 +146,8 @@ the arrows show how the files relate across folders.
 ![Folders as nested areas](docs/folders.png)
 
 **A file tree.** A few folders and files, enough to show the layout, with a
-count of what was left out. A proposed layout shows what is new and what goes
-away.
+count of what was left out. A proposed layout shows what is added in green and what is
+removed in red.
 
 ![A file tree, today and proposed](docs/file-tree.png)
 
@@ -162,11 +162,14 @@ line number.
 The tool is `skills/codemap/scripts/codemap.py`.
 
     codemap.py put picture.drawio -m "note" --script draw_it.py
-    codemap.py wait              block until the person saves, then report
+    codemap.py wait              wait until the person saves, then report
     codemap.py diff 1 3          what changed between two versions
     codemap.py log               list all versions
     codemap.py open              open the editor again
+    codemap.py serve             run the local server in the foreground
     codemap.py stop              stop the local server
+
+`--dir` before the command picks another folder for the versions.
 
 ## Drawing helpers
 
@@ -178,8 +181,10 @@ The tool is `skills/codemap/scripts/codemap.py`.
 | `p.code(...)` | a box with real code from a file, with line numbers |
 | `p.box(...)` | an object with its name and role |
 | `p.folder(...)` | a folder or package as an area; folders nest |
+| `p.file(...)` | a source file as an area; what lives in the file goes inside |
 | `p.tree(...)` | a file tree with only the entries you pick |
 | `p.area(...)` | a named container such as a layer or package |
+| `p.new_row()` | start a new row, so a wide picture stays in shape |
 | `p.arrow(...)` | uses, depends, inherits, implements, has, owns |
 | `p.note(...)` | free text; `about=box` puts it under that box |
 | `Sequence` | a sequence diagram with code attached to steps |
@@ -210,10 +215,11 @@ app (the folder `src/main/webapp` of https://github.com/jgraph/drawio):
 
 ## Status
 
-Early. The loop was tested with a local copy of the draw.io editor and a
-scripted browser; the marks in the story above were drawn that way, with the
-editor's own freehand pen. It has not yet been used in a real Claude Code
-session.
+Early, and in use. It has been through real rounds on real code, on a laptop
+and from a phone, and each round changed it. Expect it to keep changing.
+
+The marks in the story above were drawn with a scripted browser, using the
+editor's own freehand pen.
 
 ## License
 
