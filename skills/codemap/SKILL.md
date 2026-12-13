@@ -36,10 +36,11 @@ changed files; `put` prints where. Below, `codemap` means `python3 <this skill's
    (`v003.py`), and opens the editor in the user's browser. A tab
    that is already open switches to the new version by itself. If it says
    it could not open a browser, give the user the address it printed.
-4. Tell the user in one or two lines what the picture shows and that you are
-   waiting for their save. Then run `codemap wait --timeout 540`, with a shell
-   timeout of at least 10 minutes. Exit code 3 means no save yet: run it again.
-   If the user writes in the chat instead, answer them.
+4. Tell the user in one or two lines what the picture shows. Then start
+   `codemap wait --timeout 3500` as a background task and end your turn. Do
+   not block on it in the foreground: the user may answer in the chat
+   instead, and must be able to. Keep one wait running at a time. When the
+   task ends with exit code 3 there was no save yet: start it again.
 5. When `wait` returns, read its change list, then look at the PNG it names.
    Freehand strokes, strike-throughs and hand-drawn arrows only make sense in
    the PNG. Say back in plain words what you understood from their changes.
