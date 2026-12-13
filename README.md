@@ -91,9 +91,9 @@ command is then `/codemap`:
 ## How the loop works
 
 1. The agent reads the code and writes a short script that draws the picture.
-2. `codemap.py put` stores it as the next version in `~/.codemap/<project path>/`
-   and opens the editor. A tab that is already open switches to the new version.
-3. `codemap.py wait` runs in the background until you press Save.
+2. It stores the picture as the next version and opens the editor. A tab
+   that is already open switches to the new version.
+3. It waits in the background until you press Save.
 4. On your save, the agent gets a list of what changed in plain words
    (added, removed, moved, renamed, reconnected) and a PNG of your version,
    so it also sees what you drew by hand.
