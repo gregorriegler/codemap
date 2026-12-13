@@ -59,6 +59,12 @@ Do not label things as good or bad.
   without the object it belongs to.
 - An overarching area (a layer, a package, a bounded context) appears once, as
   one container that holds its objects.
+- Every box sits inside the area it belongs to. A box for a file in
+  `application/` goes inside the Application area. No box floats outside.
+- Whatever the map highlights or points at is also shown where it is defined.
+  No arrow or highlight may refer to something the map does not show. If the
+  code has no named definition (a plain callable, for example), give it its
+  own box and say so.
 - Prefer real code over summaries. When several places do a similar thing, put
   their code side by side and align matching lines row by row, leaving visible
   gaps where one place lacks a line the others have.
@@ -66,6 +72,8 @@ Do not label things as good or bad.
 - Arrows carry meaning: label them, and use UML styles when they fit.
 - Keep arrows short. No arrow may loop around the outside of the picture.
   Give parallel arrows their own lanes so they never overlap.
+- Order the boxes so that related boxes sit next to each other and arrows do
+  not cross. Reorder before accepting a crossing.
 
 ## Drawing
 
