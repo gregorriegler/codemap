@@ -1,6 +1,4 @@
-<p align="center"><img src="docs/logo.svg" width="120" alt="codemap logo"></p>
-
-# codemap
+<h1><img src="docs/logo.svg" width="56" align="absmiddle" alt="codemap logo">&nbsp;codemap</h1>
 
 **Align with your coding agent on design, through drawing.**
 
