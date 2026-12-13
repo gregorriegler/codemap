@@ -171,33 +171,6 @@ The tool is `skills/codemap/scripts/codemap.py`.
 
 `--dir` before the command picks another folder for the versions.
 
-## Drawing helpers
-
-`skills/codemap/scripts/draw.py` turns a short script into a draw.io file.
-
-| Helper | What it makes |
-| --- | --- |
-| `p.cls(...)` | a UML class box |
-| `p.code(...)` | a box with real code from a file, with line numbers |
-| `p.box(...)` | an object with its name and role |
-| `p.folder(...)` | a folder or package as an area; folders nest |
-| `p.file(...)` | a source file as an area; what lives in the file goes inside |
-| `p.tree(...)` | a file tree with only the entries you pick |
-| `p.area(...)` | a named container such as a layer or package |
-| `p.new_row()` | start a new row, so a wide picture stays in shape |
-| `p.arrow(...)` | uses, depends, inherits, implements, has, owns |
-| `p.note(...)` | free text; `about=box` puts it under that box |
-| `Sequence` | a sequence diagram with code attached to steps |
-| `Book` | several pages in one file, for the steps of a refactoring |
-| `removed(...)`, `added(...)` | a line that a step takes away or adds, red or green |
-| `p.mark(box, "look")` | orange: this is what we are talking about |
-| `p.aligned(...)` | a code box with one row per key, for side-by-side lists |
-
-`examples/` has seven scripts that draw pictures of
-https://github.com/gregorriegler/simple-agent, expected in a folder next to
-this one. The skill's `SKILL.md` explains the helpers and the rules for a good
-code map.
-
 ## The editor
 
 The picture fills the page and the tools sit on the right. What you add is
