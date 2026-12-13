@@ -677,7 +677,7 @@ function setPen(p) {
   pen = p;
   for (const b of document.querySelectorAll('[data-pen]')) b.classList.toggle('on', b.dataset.pen === p);
 }
-const who = a => a === 'human' ? 'you' : 'Claude';
+const who = a => a === 'human' ? 'you' : 'the agent';
 const name = n => 'v' + String(n).padStart(3, '0');
 
 async function api(path, body) {
@@ -727,7 +727,7 @@ async function finishSave(png) {
     const e = await api('/api/save', {xml, png, base: loaded});
     loaded = e.version; offered = e.version; dirty = false;
     verEl.textContent = name(e.version);
-    statusEl.textContent = 'Saved. Claude can see it now.';
+    statusEl.textContent = 'Saved. The agent can see it now.';
     send({action: 'status', message: 'Saved as ' + name(e.version), modified: false});
     await refresh();
   } catch (err) { statusEl.textContent = 'Could not save: ' + err.message; }
@@ -760,8 +760,8 @@ async function refresh(first) {
   if (latest.version > loaded && latest.version > offered && pending === null) {
     if (!dirty) return load(latest.version);
     offered = latest.version;
-    document.getElementById('ntext').textContent = who(latest.author) === 'Claude'
-      ? 'Claude made ' + name(latest.version) + ' while you have unsaved changes.'
+    document.getElementById('ntext').textContent = latest.author !== 'human'
+      ? 'The agent made ' + name(latest.version) + ' while you have unsaved changes.'
       : name(latest.version) + ' was saved elsewhere while you have unsaved changes.';
     document.getElementById('nload').onclick = () => load(latest.version);
     notice.style.display = 'block';
@@ -959,7 +959,7 @@ def cmd_open(args, store):
 def print_version_report(store, entry):
     n = entry["version"]
     base = entry.get("base") or n - 1
-    print("v%03d was saved by %s%s" % (n, "the person" if entry["author"] == "human" else "Claude",
+    print("v%03d was saved by %s%s" % (n, "the person" if entry["author"] == "human" else "the agent",
                                         ", on top of v%03d" % base if base else ""))
     print("File:    %s" % store.file(n))
     if os.path.exists(store.file(n, "png")):
@@ -994,7 +994,7 @@ def cmd_log(args, store):
     if not entries:
         print("No versions yet in %s" % store.path)
     for e in entries:
-        print("v%03d  %s  %-6s  %s" % (e["version"], e["time"], "person" if e["author"] == "human" else "Claude", e.get("note") or ""))
+        print("v%03d  %s  %-6s  %s" % (e["version"], e["time"], "person" if e["author"] == "human" else "agent", e.get("note") or ""))
 
 def cmd_stop(args, store):
     info = server_alive(store)
