@@ -2,7 +2,7 @@
 
 # codemap
 
-**Align with your coding agent on design, by drawing.**
+**Align with your coding agent on design, through drawing.**
 
 Design is hard to talk about in text. A chat about architecture turns into
 long explanations that neither side can check. A picture can be checked at a
@@ -69,14 +69,24 @@ the steps of a refactoring.
 Needs Python 3.8 or newer and a browser. Pygments is used for code colors if
 it is installed; without it a simpler built-in colorer is used.
 
-As a Claude Code skill:
+In Claude Code, one line installs it as a plugin and keeps it up to date:
+
+    /plugin install codemap --marketplace gregorriegler/codemap
+
+On versions before 2.1.275 it takes two lines in your shell:
+
+    claude plugin marketplace add gregorriegler/codemap
+    claude plugin install codemap@codemap
+
+Then, in any project, ask Claude Code to "draw" or "map" some part of the
+code, or type `/codemap:codemap`.
+
+To work on codemap itself, link your clone as a plain skill instead. The
+command is then `/codemap`:
 
     git clone https://github.com/gregorriegler/codemap
     mkdir -p ~/.claude/skills
     ln -s "$PWD/codemap/skills/codemap" ~/.claude/skills/codemap
-
-Then, in any project, ask Claude Code to "draw" or "map" some part of the
-code, or type `/codemap`.
 
 ## How the loop works
 

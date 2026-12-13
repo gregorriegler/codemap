@@ -1,0 +1,14 @@
+{
+  "name": "codemap",
+  "description": "Align with your coding agent on design, through drawing.",
+  "owner": {
+    "name": "Gregor Riegler"
+  },
+  "plugins": [
+    {
+      "name": "codemap",
+      "source": "./",
+      "description": "Draw code maps of a codebase in draw.io and align on design by drawing back and forth with the agent."
+    }
+  ]
+}

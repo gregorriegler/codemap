@@ -1,0 +1,10 @@
+{
+  "name": "codemap",
+  "description": "Draw code maps of a codebase in draw.io and align on design by drawing back and forth with the agent.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Gregor Riegler"
+  },
+  "repository": "https://github.com/gregorriegler/codemap",
+  "license": "MIT"
+}
