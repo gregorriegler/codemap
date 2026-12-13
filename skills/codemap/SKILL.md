@@ -158,7 +158,12 @@ The helpers:
 - `p.save(path)` lays everything out and writes the file.
 
 Things are placed left to right in the order you make them. `p.new_row()`
-starts a new row below. Order the boxes so that connected ones are neighbors.
+starts a new row below; `p.new_row(inside=area)` does the same for the boxes
+of one area. Shape the picture for a 16:9 screen: stack areas and rows until
+it is about that shape, instead of one long row. `save` warns when the
+picture is much wider than a screen. Arrows between two rows run through the
+gap between them, so put a box that many others point at in a middle row.
+Order the boxes so that connected ones are neighbors.
 
 For an order of events, use `Sequence` from the same file:
 

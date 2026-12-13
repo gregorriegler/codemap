@@ -12,13 +12,14 @@
 
 Things are placed left to right in the order they are made; `p.new_row()`
 starts a new row. Boxes inside an area are placed in a row, or a column with
-`p.area(..., direction="column")`.
+`p.area(..., direction="column")`; `p.new_row(inside=area)` starts a new row
+inside a row area.
 
 Standard library only. Code is colored with Pygments when it is installed,
 and with a simple built-in colorer when it is not.
 """
 import itertools
-import html, os, re, textwrap
+import html, os, re, sys, textwrap
 import xml.etree.ElementTree as ET
 
 CHAR_W, ROW_H, HEAD_H = 7.3, 18, 52
@@ -167,6 +168,7 @@ class Thing:
         self.x = self.y = 0          # relative to the parent
         self.ax = self.ay = 0        # on the canvas
         self.row = 0
+        self.band = self.bands = 0   # the row inside its area this thing sits in; the row an area is filling
         self.rows = {}               # key (line number, file path, ...) -> height of that row inside the box
 
     def line(self, key):
@@ -461,9 +463,13 @@ class Picture:
         the folder they live in."""
         return self.area("\U0001F4C1 " + name.rstrip("/") + "/", direction=direction, inside=inside)
 
-    def new_row(self):
-        """Start a new row: the next areas and loose boxes go below the current ones."""
-        self._row += 1
+    def new_row(self, inside=None):
+        """Start a new row: the next areas and loose boxes go below the current ones.
+        With inside=, the next boxes of that area go below the ones it already has."""
+        if inside is None:
+            self._row += 1
+        else:
+            inside.bands += 1
 
     # -- helper 4: arrow
 
@@ -492,12 +498,23 @@ class Picture:
     def save(self, path):
         """Lay everything out and write an uncompressed .drawio file."""
         routes = self._routes()
+        self._hint_at_shape()
         mxfile = ET.Element("mxfile", host="codemap")
         self._diagram(mxfile, "map", self.title[:40] or "Map", routes)
         ET.indent(mxfile)
         with open(path, "w", encoding="utf-8") as f:
             f.write(ET.tostring(mxfile, encoding="unicode"))
         return path
+
+    def _hint_at_shape(self):
+        """A screen is about 16:9. Say so when the picture is much wider than that."""
+        w = max((t.ax + t.w for t in self.top), default=0)
+        h = max((t.ay + t.h for t in self.top), default=0)
+        self.size = (w, h)
+        if h and w / h > 2.5:
+            print("%s: the picture is %d x %d, %.1f times as wide as high. A screen is about 16:9. "
+                  "Start new rows with p.new_row(), or p.new_row(inside=area) inside an area."
+                  % (self.title, w, h, w / h), file=sys.stderr)
 
     def _routes(self):
         lanes = self._layout({})
@@ -570,19 +587,19 @@ class Picture:
             if not getattr(inside, "is_area", False):
                 raise ValueError("inside= must be an area")
             inside.children.append(t)
-            t.row = inside.row
+            t.row, t.band = inside.row, inside.bands
         else:
             t.row = self._row
             self.top.append(t)
         self.things.append(t)
         return t
 
-    def _size(self, t):
+    def _size(self, t, lanes):
         if not t.is_area:
             return
         for c in t.children:
-            self._size(c)
-        x = y = AREA_PAD
+            self._size(c, lanes)
+        x = y = top = AREA_PAD               # top: where the current row of a row area starts
         wide = high = 0
         for i, c in enumerate(t.children):
             nxt = t.children[i + 1] if i + 1 < len(t.children) else None
@@ -592,9 +609,12 @@ class Picture:
                 y += c.h + GAP
                 wide, high = max(wide, c.w), y - GAP
             else:
-                c.x, c.y = x, AREA_HEAD + AREA_PAD
+                if i and c.band != t.children[i - 1].band:
+                    top = high + ROW_GAP + lanes.get((t, t.children[i - 1].band), 0) * LANE_H
+                    x = AREA_PAD
+                c.x, c.y = x, AREA_HEAD + top
                 x += c.w + gap
-                wide, high = x - gap - AREA_PAD, max(high, c.h + AREA_PAD)
+                wide, high = max(wide, x - gap - AREA_PAD), max(high, top + c.h)
         t.w = max(t.min_w, wide + 2 * AREA_PAD + (30 if t.direction == "column" else 0))
         t.h = AREA_HEAD + high + AREA_PAD + (0 if t.direction == "column" else 0)
         if not t.children:
@@ -609,7 +629,7 @@ class Picture:
     def _layout(self, lanes):
         """Place rows top to bottom; `lanes` says how many arrow lanes run under each row."""
         for t in self.top:
-            self._size(t)
+            self._size(t, lanes)
         y = 120
         for row in sorted({t.row for t in self.top}):
             x, tall = 40, 0
@@ -618,7 +638,7 @@ class Picture:
                 self._place(t, 0, 0)
                 x += t.w + 60
                 tall = max(tall, t.h)
-            y += tall + ROW_GAP + lanes.get(row, 0) * LANE_H
+            y += tall + ROW_GAP + lanes.get((None, row), 0) * LANE_H
         return lanes
 
     def _leaves(self):
@@ -676,6 +696,33 @@ class Picture:
             return ("right", "right"), max(s.rect[2], t.rect[2]), None, ("beside", s.parent.id)
         return None
 
+    def _gap(self, s, t):
+        """The gap a lane arrow between s and t runs through, as (area or None, row in it),
+        and whether t sits in a lower row (1), a higher row (-1) or the same row (0)."""
+        def path(x):                     # from the outermost area down to x
+            out = []
+            while x is not None:
+                out.append(x)
+                x = x.parent
+            return out[::-1]
+        ps, pt = path(s), path(t)
+        i = 0
+        while i < min(len(ps), len(pt)) and ps[i] is pt[i]:
+            i += 1
+        if i < min(len(ps), len(pt)):
+            holder = ps[i - 1] if i else None
+            if holder is None:
+                a, b = ps[i].row, pt[i].row
+            elif holder.direction == "column":
+                a = b = 0
+            else:
+                a, b = ps[i].band, pt[i].band
+            if a != b:
+                return (holder, min(a, b)), (1 if a < b else -1)
+            if holder is not None and a < holder.bands:
+                return (holder, a), 0        # side by side, with more rows below: the lane stays under their row
+        return (None, s.row), 0
+
     def _route(self):
         """Choose a side of each box for every arrow, spread the arrows along that
         side, and send arrows that would cross other boxes through a lane of
@@ -691,14 +738,13 @@ class Picture:
                 # through the empty rest of the row; draw.io routes the rest
                 sides = ("right" if a["sa"] is not None else _facing(s, t, True),
                          "right" if a["ta"] is not None else _facing(t, s, True))
-                plans.append({"arrow": a, "sides": sides, "lane": None, "row": s.row})
+                plans.append({"arrow": a, "sides": sides, "lane": None, "row": (None, s.row), "dir": 0})
                 continue
             room = len(a["label"]) * 6.6 + 24 if a["label"] else 0   # a label needs this much space between boxes
-            row = s.row
-            if s.row != t.row:
+            row, direction = self._gap(s, t)
+            if direction:
                 # between rows: through a lane in the gap under the upper row
-                sides, lane = (("bottom", "top") if s.row < t.row else ("top", "bottom")), True
-                row = min(s.row, t.row)
+                sides, lane = (("bottom", "top") if direction > 0 else ("top", "bottom")), True
             elif tx1 >= sx2 and not self._blocked(s, t) and tx1 - sx2 >= room:
                 sides = ("right", "left")
             elif sx1 >= tx2 and not self._blocked(s, t) and sx1 - tx2 >= room:
@@ -715,7 +761,7 @@ class Picture:
                     sides = corridor[0]
                 else:
                     sides, lane = ("bottom", "bottom"), True
-            plans.append({"arrow": a, "sides": sides, "lane": lane, "row": row, "corridor": corridor})
+            plans.append({"arrow": a, "sides": sides, "lane": lane, "row": row, "dir": direction, "corridor": corridor})
         # spread the arrows that share a side of a box, ordered by where the other end is
         slots = {}
         for p in plans:
@@ -836,7 +882,7 @@ class Picture:
         for p in plans:
             s, t = p["arrow"]["s"], p["arrow"]["t"]
             sx = p["xs"][0]
-            if p["lane"] and s.row != t.row and abs(sx - p["xs"][1]) < 60 and t.ax + 12 <= sx <= t.ax + t.w - 12:
+            if p["lane"] and p["dir"] and abs(sx - p["xs"][1]) < 60 and t.ax + 12 <= sx <= t.ax + t.w - 12:
                 ex, ey, nx, ny = p["ports"]          # nearly above each other: one straight line
                 p["ports"], p["lane"] = (ex, ey, (sx - t.ax) / t.w, ny), None
                 continue
@@ -845,7 +891,9 @@ class Picture:
             else:
                 p["lane"] = None
         for row, users in gaps.items():
-            bottom = max(x.ay + x.h for x in self.top if x.row == row)
+            holder, n = row
+            bottom = (max(x.ay + x.h for x in self.top if x.row == n) if holder is None
+                      else max(x.ay + x.h for x in holder.children if x.band == n))
             users.sort(key=lambda p: abs(p["xs"][0] - p["xs"][1]))
             users = _fewest_crossings(users)[0]
             for k, p in enumerate(users):
@@ -862,9 +910,9 @@ def _fewest_crossings(users):
     other, and which of the two has the higher lane decides that."""
     def shape(p):                        # (x of the parts going up, x of the parts going down, left, right)
         a, (x1, x2) = p["arrow"], p["xs"]
-        if a["s"].row == a["t"].row:
+        if not p["dir"]:
             ups, downs = (x1, x2), ()
-        elif a["s"].row < a["t"].row:
+        elif p["dir"] > 0:
             ups, downs = (x1,), (x2,)
         else:
             ups, downs = (x2,), (x1,)
@@ -1088,7 +1136,9 @@ class Book:
     def save(self, path):
         mxfile = ET.Element("mxfile", host="codemap")
         for i, p in enumerate(self.pages, 1):
-            p._diagram(mxfile, "page-%d" % i, p.title[:40], p._routes())
+            routes = p._routes()
+            p._hint_at_shape()
+            p._diagram(mxfile, "page-%d" % i, p.title[:40], routes)
         ET.indent(mxfile)
         with open(path, "w", encoding="utf-8") as f:
             f.write(ET.tostring(mxfile, encoding="unicode"))
