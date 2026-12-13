@@ -29,6 +29,26 @@ COLORS = {"keyword": "#cf222e", "builtin": "#0550ae", "string": "#0a3069",
 # status -> (line color, fill color): what a step of a refactoring does to a thing
 STATUS = {"new": ("#1a7f37", "#dafbe1"), "changed": ("#9a6700", "#fff8c5"), "gone": ("#cf222e", "#ffebe9")}
 
+
+class _Diff(str):
+    """A line of a class box that a refactoring step removes or adds."""
+    status = None
+
+
+def old(text):
+    """A member line that goes away in this step: shown red and struck through.
+    Use inside the fields or methods of `cls`, right above its `new(...)` line."""
+    line = _Diff(text)
+    line.status = "gone"
+    return line
+
+
+def new(text):
+    """A member line that this step adds: shown green."""
+    line = _Diff(text)
+    line.status = "new"
+    return line
+
 # kind -> draw.io style. "has" and "owns" put the diamond at the owner (the start).
 ARROWS = {
     "uses":       "endArrow=open;endSize=10;",
@@ -362,15 +382,22 @@ class Picture:
     def cls(self, name, fields=(), methods=(), inside=None, stereotype=None, abstract=False, fill="#ffffff"):
         """A UML class box: name, fields, methods, with divider lines.
         Write members as UML text, such as "- handlers: dict" or "+ publish(event)".
-        `stereotype` is for example "interface" or "protocol"; `abstract` sets the name in italics."""
+        `stereotype` is for example "interface" or "protocol"; `abstract` sets the name in italics.
+        For a refactoring step, wrap a member in `old(...)` or `new(...)` to show the change as a diff."""
         title = html.escape(name)
         if abstract:
             title = "<i>%s</i>" % title
         head = ('<div style="padding:6px 10px;text-align:center;font-family:Helvetica">%s<b style="font-size:14px">%s</b></div>'
                 % ('<span style="font-size:12px">«%s»</span><br>' % html.escape(stereotype) if stereotype else "", title))
         def part(members):
-            rows = "".join('<div style="height:%dpx;line-height:%dpx;white-space:pre">%s</div>'
-                           % (ROW_H, ROW_H, html.escape(m)) for m in members)
+            def look(m):
+                status = getattr(m, "status", None)
+                if not status:
+                    return ""
+                line, fill = STATUS[status]
+                return ";background:%s;color:%s%s" % (fill, line, ";text-decoration:line-through" if status == "gone" else "")
+            rows = "".join('<div style="height:%dpx;line-height:%dpx;white-space:pre%s">%s</div>'
+                           % (ROW_H, ROW_H, look(m), html.escape(m)) for m in members)
             return ('<div style="border-top:1px solid #343a40;padding:4px 10px;min-height:8px;'
                     'font-family:Helvetica;font-size:12px">%s</div>' % rows)
         label = head + part(fields) + part(methods)
