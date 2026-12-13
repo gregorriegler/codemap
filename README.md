@@ -195,6 +195,14 @@ code map.
 
 ## The editor
 
+![The editor: the picture on the left, the tools on the right](docs/editor.png)
+
+The picture fills the page and the tools sit on the right. What you add is
+purple, which says that you drew it and nothing more; orange, green and red
+mean "look here", "add" and "remove". Arrow and Box are dragged into place,
+Text is clicked into place, Freehand is for everything else. Versions and
+Save are at the bottom.
+
 By default the page loads the draw.io editor from embed.diagrams.net. The
 picture itself stays on your machine; it is passed to the editor inside the
 browser. To work fully offline, point the tool at a copy of the draw.io web
