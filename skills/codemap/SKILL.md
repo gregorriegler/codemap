@@ -14,18 +14,20 @@ picture. Repeat until you both agree. Every save, yours or theirs, becomes a
 new numbered version that is never overwritten.
 
 The tool is `scripts/codemap.py`, next to this file. It needs Python 3.8+ and
-nothing else. Run it from the root of the user's project, so versions land in
-`.codemap/` there. Below, `codemap` means `python3 <this skill's folder>/scripts/codemap.py`.
+nothing else. Run it from the root of the user's project. Versions land in
+`~/.codemap/<project path>/`, outside the project, so they don't show up as
+changed files; `put` prints where. Below, `codemap` means `python3 <this skill's folder>/scripts/codemap.py`.
 
 ## The loop
 
 1. Read the code that the user's question is about.
 2. Draw the picture with the helpers (see "Drawing"). Save the `.drawio` file
-   to a scratch path, not into `.codemap/`.
+   to a scratch path, not into the versions folder.
 3. `codemap put <file> -m "<one line on what this version shows>" --script <your script>`
    This stores the next version, keeps a copy of the script beside it
-   (`.codemap/v003.py`), and opens the editor in the user's browser. A tab
-   that is already open switches to the new version by itself.
+   (`v003.py`), and opens the editor in the user's browser. A tab
+   that is already open switches to the new version by itself. If it says
+   it could not open a browser, give the user the address it printed.
 4. Tell the user in one or two lines what the picture shows and that you are
    waiting for their save. Then run `codemap wait --timeout 540`, with a shell
    timeout of at least 10 minutes. Exit code 3 means no save yet: run it again.
@@ -46,7 +48,7 @@ nothing else. Run it from the root of the user's project, so versions land in
    for a refactoring, or put its PNG into a specification.
 
 Other commands: `codemap log`, `codemap diff <old> <new>`, `codemap open`,
-`codemap stop`. Never edit or delete files in `.codemap/`.
+`codemap stop`. Never edit or delete files in the versions folder.
 
 ## What to draw
 

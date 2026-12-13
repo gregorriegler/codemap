@@ -20,9 +20,47 @@ import urllib.parse, urllib.request, webbrowser, zlib
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-DEFAULT_DIR = ".codemap"
+def default_dir():
+    """Outside the project, so the agent's tools do not show every version as a changed file."""
+    if os.environ.get("CODEMAP_DIR"):
+        return os.environ["CODEMAP_DIR"]
+    project = re.sub(r"[^A-Za-z0-9._]+", "-", os.getcwd()).strip("-")
+    return os.path.join(os.path.expanduser("~"), ".codemap", project)
+
 DEFAULT_PORT = 7717
 DEFAULT_EDITOR = "https://embed.diagrams.net/"
+
+def is_wsl():
+    if os.environ.get("WSL_DISTRO_NAME"):
+        return True
+    try:
+        with open("/proc/version") as f:
+            return "microsoft" in f.read().lower()
+    except OSError:
+        return False
+
+def open_browser(url):
+    """True when a browser was asked to show the address."""
+    if is_wsl():
+        url = url.replace("127.0.0.1", "localhost")
+        system32 = "/mnt/c/Windows/System32/"
+        for cmd in (["wslview", url],
+                    ["cmd.exe", "/c", "start", "", url],
+                    [system32 + "cmd.exe", "/c", "start", "", url],
+                    ["powershell.exe", "-NoProfile", "-Command", "Start-Process", url],
+                    [system32 + "WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-Command", "Start-Process", url]):
+            try:
+                cwd = "/mnt/c" if os.path.isdir("/mnt/c") else None
+                if subprocess.run(cmd, cwd=cwd, timeout=5, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL).returncode == 0:
+                    return True
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return False
+    try:
+        return bool(webbrowser.open(url))
+    except Exception:
+        return False
 
 # ---------------------------------------------------------------- store
 
@@ -689,11 +727,10 @@ def ensure_server(args, store):
 
 def show(info, started, args):
     if started and not args.no_open:
-        try:
-            webbrowser.open(info["url"])
-        except Exception:
-            pass
-        print("Editor: %s (opened in the browser)" % info["url"])
+        if open_browser(info["url"]):
+            print("Editor: %s (opened in the browser)" % info["url"])
+        else:
+            print("Editor: %s (could not open a browser: ask the person to open this address)" % info["url"])
     elif started:
         print("Editor: %s" % info["url"])
     else:
@@ -724,8 +761,6 @@ def cmd_put(args, store):
 
 def cmd_open(args, store):
     info, started = ensure_server(args, store)
-    if not started and not args.no_open:
-        webbrowser.open(info["url"])
     show(info, True if not args.no_open else started, args)
 
 def print_version_report(store, entry):
@@ -783,7 +818,8 @@ def cmd_stop(args, store):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dir", default=DEFAULT_DIR, help="folder that holds the versions (default: .codemap)")
+    ap.add_argument("--dir", default=default_dir(),
+                    help="folder that holds the versions (default: $CODEMAP_DIR, else ~/.codemap/<project path>)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def server_opts(p):
