@@ -500,7 +500,7 @@ const verEl = document.getElementById('ver'), pick = document.getElementById('pi
 const notice = document.getElementById('notice');
 let loaded = 0, dirty = false, ready = false, pending = null, timer = null, offered = 0, log = [];
 const editorOrigin = new URL(CFG.editor, location.href).origin;
-const q = 'embed=1&proto=json&spin=1&libraries=1&saveAndExit=0&noExitBtn=1&modified=unsavedChanges';
+const q = 'embed=1&proto=json&spin=1&libraries=1&format=0&saveAndExit=0&noExitBtn=1&modified=unsavedChanges';
 ed.src = CFG.editor + (CFG.editor.includes('?') ? '&' : '?') + q;
 const send = m => ed.contentWindow.postMessage(JSON.stringify(m), editorOrigin);
 const who = a => a === 'human' ? 'you' : 'Claude';
