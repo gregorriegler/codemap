@@ -723,7 +723,7 @@ class Picture:
             for end, other, side, dy in ((a["s"], a["t"], p["sides"][0], a["sa"]), (a["t"], a["s"], p["sides"][1], a["ta"])):
                 if dy is None:
                     slots.setdefault((end.id, side), []).append((p, end, other))
-        frac = {}
+        frac, swappable = {}, []
         for (bid, side), users in slots.items():
             horiz = side in ("top", "bottom")
             users.sort(key=lambda u: (u[2].ax + u[2].w / 2) if horiz else (u[2].ay + u[2].h / 2))
@@ -766,15 +766,47 @@ class Picture:
                         place[k] = left + (right - left) * (k - i + 1) / (j - i + 1)
                     i = j
                 return place
-            place = spread(pinned) or spread({})
+            place = spread(pinned)
+            if place is None:
+                place, pinned = spread({}), {}
             for i, (p, end, other) in enumerate(users):
                 frac[(id(p), end.id, side)] = min(max((place[i] - lo) / size, 0.04), 0.96)
+            if horiz:
+                free = [(id(p), end.id, side) for i, (p, end, other) in enumerate(users) if i not in pinned]
+                if len(free) > 1:
+                    swappable.append(free)
         def port(p, end, side, row=None):
             if row is not None:      # the arrow touches the text of that row, not the edge of the box
                 dy, x1, x2 = row
                 return ((x2 + 8) / end.w, dy / end.h)
             f = frac[(id(p), end.id, side)]
             return {"left": (0, f), "right": (1, f), "top": (f, 0), "bottom": (f, 1)}[side]
+        # Two arrows that leave a box side by side may still cross further on. Try them the
+        # other way round and keep whatever leaves fewer crossings in the gaps between the rows.
+        def crossings_now():
+            gaps = {}
+            for p in plans:
+                a = p["arrow"]
+                if p["lane"] and a["sa"] is None and a["ta"] is None:
+                    ex = port(p, a["s"], p["sides"][0])[0]
+                    nx = port(p, a["t"], p["sides"][1])[0]
+                    p["xs"] = (a["s"].ax + ex * a["s"].w, a["t"].ax + nx * a["t"].w)
+                    gaps.setdefault(p["row"], []).append(p)
+            return sum(_fewest_crossings(users)[1] for users in gaps.values())
+        best = crossings_now() if swappable else 0
+        for _ in range(3):
+            if not best:
+                break
+            for free in swappable:
+                for i in range(len(free) - 1):
+                    a, b = free[i], free[i + 1]
+                    frac[a], frac[b] = frac[b], frac[a]
+                    now = crossings_now()
+                    if now < best:
+                        best = now
+                        free[i], free[i + 1] = b, a
+                    else:
+                        frac[a], frac[b] = frac[b], frac[a]
         out = {}
         for p in plans:
             a = p["arrow"]
@@ -815,7 +847,7 @@ class Picture:
         for row, users in gaps.items():
             bottom = max(x.ay + x.h for x in self.top if x.row == row)
             users.sort(key=lambda p: abs(p["xs"][0] - p["xs"][1]))
-            users = _fewest_crossings(users)
+            users = _fewest_crossings(users)[0]
             for k, p in enumerate(users):
                 y = bottom + 34 + k * LANE_H
                 p["lane"], p["points"] = k, [(p["xs"][0], y), (p["xs"][1], y)]
@@ -823,6 +855,7 @@ class Picture:
 
 def _fewest_crossings(users):
     """Order the arrows of one gap, top lane first, so that as few as possible cross.
+    Returns the order and the number of crossings that are left.
     An arrow runs level in its lane. From there it reaches the upper row at some x and the
     lower row at some x (an arrow between two boxes of the same row reaches the upper row
     twice). Two arrows cross when an upright part of one meets the level part of the
@@ -845,9 +878,13 @@ def _fewest_crossings(users):
                 l_ups, _, l_left, l_right = shapes[id(low)]
                 n += sum(h_left < x < h_right for x in l_ups) + sum(l_left < x < l_right for x in h_downs)
         return n
-    if len(users) < 2 or len(users) > 7 or crossings(users) == 0:
-        return users
-    return min(itertools.permutations(users), key=crossings)      # the first best keeps short spans near the row
+    users = list(users)
+    if len(users) < 2 or crossings(users) == 0:
+        return users, 0
+    if len(users) > 7:
+        return users, crossings(users)
+    best = min(itertools.permutations(users), key=crossings)      # the first best keeps short spans near the row
+    return list(best), crossings(best)
 
 def _row_y(i):
     """Height of the middle of row i inside a box with a head and rows."""
