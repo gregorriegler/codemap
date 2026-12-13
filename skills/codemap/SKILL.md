@@ -77,6 +77,9 @@ Do not label things as good or bad.
   box, `status="look"` for an arrow, and one orange `p.note(...,
   color="#bc4c00")` that says it in a sentence. Orange points, it does not
   judge.
+- Purple belongs to the person. What they add in the editor is purple unless
+  they pick one of the three colors, so purple says who drew it and nothing
+  about what it means: read the mark itself. Never draw in purple yourself.
 - Prefer real code over summaries. When several places do a similar thing, put
   their code side by side and align matching lines row by row, leaving visible
   gaps where one place lacks a line the others have.

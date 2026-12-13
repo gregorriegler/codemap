@@ -479,20 +479,59 @@ def report(old_xml, new_xml):
 PAGE = r"""<!doctype html>
 <html><head><meta charset="utf-8"><title>codemap</title>
 <style>
- html,body{margin:0;height:100%;font:14px system-ui,sans-serif;background:#f6f8fa}
- #bar{height:40px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#24292f;color:#fff}
- #bar b{font-size:15px} #status{opacity:.85} #spacer{flex:1}
- select,button{font:inherit;padding:3px 8px} button:disabled{opacity:.4}
- #notice{display:none;background:#fff8c5;color:#24292f;padding:6px 12px;border-bottom:1px solid #d4a72c}
- iframe{border:0;width:100%;height:calc(100% - 40px);display:block}
- body.note iframe{height:calc(100% - 40px - 33px)}
+ html,body{margin:0;height:100%;font:13px system-ui,sans-serif;background:#f6f8fa}
+ #app{display:flex;height:100%}
+ #stage{flex:1;min-width:0;position:relative} iframe{border:0;width:100%;height:100%;display:block}
+ #sheet{position:absolute;inset:0;width:100%;height:100%;display:none;cursor:crosshair;touch-action:none}
+ #side{width:210px;box-sizing:border-box;padding:10px 12px;background:#24292f;color:#fff;overflow-y:auto;
+       display:flex;flex-direction:column;gap:6px}
+ #side b{font-size:15px} #ver{opacity:.85} #status{opacity:.85;min-height:32px}
+ #side h4{margin:10px 0 0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.6}
+ select,button{font:inherit;padding:5px 8px;border-radius:4px;border:1px solid #57606a;background:#32383f;color:#fff;
+       cursor:pointer;text-align:left}
+ select{width:100%} button:hover{background:#424a53} button:disabled{opacity:.4;cursor:default}
+ #save{background:#1f6feb;border-color:#1f6feb;text-align:center;font-weight:600;padding:8px}
+ .row{display:flex;gap:6px} .row button{flex:1;text-align:center}
+ #notice{display:none;background:#fff8c5;color:#24292f;padding:8px;border-radius:4px}
+ #notice button{margin-top:6px}
+ #spacer{flex:1;min-height:10px}
+ [data-tool].on{background:#1f6feb;border-color:#1f6feb}
+ #pens{flex-wrap:wrap} #pens button{flex:1 1 40%;background:var(--c);border:2px solid var(--c);opacity:.55;padding:6px 2px}
+ #pens button.on{opacity:1;border-color:#fff;font-weight:600}
 </style></head><body>
-<div id="bar"><b>codemap</b><span id="ver"></span><span id="status">Starting the editor...</span>
- <span id="spacer"></span><button id="back" title="Older version">&#9664; Back</button>
- <label>Version <select id="pick"></select></label>
- <button id="fwd" title="Newer version">Forward &#9654;</button></div>
-<div id="notice"><span id="ntext"></span> <button id="nload">Load it</button> <button id="nkeep">Keep mine</button></div>
-<iframe id="ed"></iframe>
+<div id="app">
+<div id="stage"><iframe id="ed"></iframe><svg id="sheet"></svg></div>
+<div id="side">
+ <div><b>codemap</b> <span id="ver"></span></div>
+ <div id="status">Starting the editor...</div>
+ <div id="notice"><span id="ntext"></span><div class="row"><button id="nload">Load it</button><button id="nkeep">Keep mine</button></div></div>
+ <h4>Color of what you add</h4>
+ <div class="row" id="pens">
+  <button data-pen="mine" style="--c:#8250df" title="Yours: says who drew it, not what it means">Mine</button>
+  <button data-pen="look" style="--c:#bc4c00" title="Look here">Look</button>
+  <button data-pen="add" style="--c:#1a7f37" title="Add this">Add</button>
+  <button data-pen="remove" style="--c:#cf222e" title="Remove this">Remove</button>
+ </div>
+ <h4>Draw</h4>
+ <button data-tool="select" title="Select, move and resize things">&#10146; Select</button>
+ <button data-tool="freehand">&#9998; Freehand</button>
+ <button data-tool="arrow" title="Drag from where the arrow starts to where it ends">&#8599; Arrow</button>
+ <button data-tool="box" title="Drag from one corner of the box to the other">&#9645; Box</button>
+ <button data-tool="text" title="Click where the text goes (T)">T&nbsp; Text</button>
+ <h4>Edit</h4>
+ <div class="row"><button data-act="undo">&#8630; Undo</button><button data-act="redo">Redo &#8631;</button></div>
+ <button data-act="delete">&#10005; Delete</button>
+ <div class="row"><button data-act="strokeColor" title="Line color of the selection">Line color</button><button data-act="fillColor" title="Fill color of the selection">Fill color</button></div>
+ <h4>View</h4>
+ <button id="fit">&#9974; Fit to window</button>
+ <div class="row"><button data-act="zoomOut">&minus;</button><button data-act="zoomIn">+</button></div>
+ <div id="spacer"></div>
+ <h4>Version</h4>
+ <select id="pick"></select>
+ <div class="row"><button id="back" title="Older version">&#9664; Back</button><button id="fwd" title="Newer version">Forward &#9654;</button></div>
+ <button id="save" title="Ctrl+S">Save</button>
+</div>
+</div>
 <script>
 const CFG = __CFG__;
 const ed = document.getElementById('ed'), statusEl = document.getElementById('status');
@@ -500,9 +539,144 @@ const verEl = document.getElementById('ver'), pick = document.getElementById('pi
 const notice = document.getElementById('notice');
 let loaded = 0, dirty = false, ready = false, pending = null, timer = null, offered = 0, log = [];
 const editorOrigin = new URL(CFG.editor, location.href).origin;
-const q = 'embed=1&proto=json&spin=1&libraries=1&format=0&saveAndExit=0&noExitBtn=1&modified=unsavedChanges';
+// The editor shows only the drawing; its tools are the buttons of this page, on the right.
+const q = 'embed=1&proto=json&spin=1&configure=1&libraries=0&sidebar=0&format=0&grid=0&sb=0&saveAndExit=0&noExitBtn=1&noSaveBtn=1&modified=unsavedChanges';
+const MINE = '#8250df', FONT_SIZE = 24;
+const EDITOR_CONFIG = {defaultGridEnabled: false,
+  defaultVertexStyle: {strokeColor: MINE, fontColor: MINE, fontSize: String(FONT_SIZE)},
+  defaultEdgeStyle: {edgeStyle: 'orthogonalEdgeStyle', rounded: '0', jettySize: 'auto', orthogonalLoop: '1',
+                     strokeColor: MINE, fontColor: MINE, fontSize: String(FONT_SIZE)},
+  keyboardShortcuts: [{keyCode: 'T', action: 'insertText'}], customPresetColors: ['8250df', 'bc4c00', '1a7f37', 'cf222e'],
+  css: '.geMenubarContainer,.geToolbarContainer{display:none!important}.geDiagramContainer{top:0!important}'};
 ed.src = CFG.editor + (CFG.editor.includes('?') ? '&' : '?') + q;
 const send = m => ed.contentWindow.postMessage(JSON.stringify(m), editorOrigin);
+// The editor runs without scrollbars, so that a place on the screen can be told apart as a
+// place on the picture. Its own fit then only fits the width: the zoom is worked out here.
+async function fit() {
+  const v = await askView();
+  if (!v || !v.modelBounds.width) return;
+  const pad = 20, tabs = 34, c = v.containerSize;       // the row of page tabs covers the bottom of the picture
+  const zoom = Math.min((c.width - 2 * pad) / v.modelBounds.width, (c.height - tabs - 2 * pad) / v.modelBounds.height);
+  send({action: 'fit', border: pad, maxScale: Math.min(zoom, 2)});
+}
+// What the person adds gets the color of the chosen pen. The editor cannot be told a color,
+// so every cell that is new in an autosave is recolored here and merged back.
+// Purple is the person's own color and has no meaning; the other three mean what they mean on the picture.
+const PENS = {mine: MINE, look: '#bc4c00', add: '#1a7f37', remove: '#cf222e'};
+let pen = 'mine', known = new Set(), started = false, tool = 'select', current = '';
+function cellsOf(doc) {
+  const out = [];
+  doc.querySelectorAll('diagram').forEach((d, i) => d.querySelectorAll('mxCell').forEach(c => {
+    const id = c.getAttribute('id') || (c.parentNode.getAttribute && c.parentNode.getAttribute('id'));
+    if (id) out.push([(d.getAttribute('id') || i) + '/' + id, c]);
+  }));
+  return out;
+}
+const cells = xml => cellsOf(new DOMParser().parseFromString(xml, 'text/xml'));
+function recolor(style, color) {
+  const text = /^text(;|$)/.test(style);        // a text stays on one line and does not wrap inside its small frame
+  const parts = style.split(';').filter(p => p && !/^fontColor=/.test(p) && !(text && p === 'whiteSpace=wrap'));
+  const i = parts.findIndex(p => /^strokeColor=/.test(p));
+  if (i < 0) parts.push('strokeColor=' + color);
+  else if (parts[i] !== 'strokeColor=none') parts[i] = 'strokeColor=' + color;
+  if (!parts.some(p => /^fontSize=/.test(p))) parts.push('fontSize=' + FONT_SIZE);   // readable when the picture is zoomed out
+  return parts.concat('fontColor=' + color).join(';') + ';';
+}
+function colorNew(xml) {
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  let changed = false;
+  for (const [key, c] of cellsOf(doc)) {
+    if (known.has(key) || !(c.getAttribute('vertex') || c.getAttribute('edge'))) continue;
+    if (!placed[key] && want && !!c.getAttribute('edge') === (want.kind === 'arrow')) { placed[key] = want; want = null; }
+    if (placed[key]) put(c, placed[key]);      // also when a redo brings it back as the editor made it
+    else c.setAttribute('style', recolor(c.getAttribute('style') || '', PENS[pen]));
+    changed = true;
+  }
+  known = new Set(cellsOf(doc).map(e => e[0]));      // what is undone and comes back counts as new again
+  if (changed) {
+    send({action: 'merge', xml});     // first as it is, so that the next merge is a change of cells the editor knows
+    send({action: 'merge', xml: new XMLSerializer().serializeToString(doc)});
+  }
+}
+// Arrow, Box and Text: the editor has no tool to drag one onto the picture, it only adds one
+// in the middle. So while one of them is chosen, a sheet lies over the editor. The person
+// drags on the sheet and sees the arrow or box grow. On release the editor adds its own
+// arrow or box, which one Undo takes away again, and it is moved to the dragged place here.
+const sheet = document.getElementById('sheet'), NS = 'http://www.w3.org/2000/svg';
+const ADD = {arrow: 'insertEdge', box: 'insertRectangle', text: 'insertText'};
+let from = null, viewAsked = null, viewAnswer = null, want = null, placed = {};
+const askView = () => new Promise(done => {        // the zoom and shift of the picture in the editor
+  viewAnswer = done;
+  send({action: 'layout', layouts: []});
+  setTimeout(() => done(null), 3000);
+});
+function at(e) { const r = sheet.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+function showGhost(to) {
+  const color = PENS[pen], [x1, y1] = from, [x2, y2] = to;
+  sheet.innerHTML = tool !== 'arrow' ? '' :
+    '<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">' +
+    '<path d="M0 0L10 5L0 10z" fill="' + color + '"/></marker></defs>';
+  const ghost = document.createElementNS(NS, tool === 'arrow' ? 'line' : 'rect');
+  const set = o => { for (const k in o) ghost.setAttribute(k, o[k]); };
+  if (tool === 'arrow') set({x1, y1, x2, y2, 'marker-end': 'url(#head)'});
+  else set({x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1), fill: 'none'});
+  set({stroke: color, 'stroke-width': 2});
+  sheet.appendChild(ghost);
+}
+sheet.onpointerdown = e => {
+  if (e.button !== 0) return;
+  from = at(e); viewAsked = askView();
+  sheet.setPointerCapture(e.pointerId);
+};
+sheet.onpointermove = e => { if (from && tool !== 'text') showGhost(at(e)); };
+sheet.onpointerup = async e => {
+  if (!from) return;
+  const a = from, b = at(e), kind = tool, view = await viewAsked;
+  from = null; sheet.innerHTML = '';
+  if (kind !== 'text' && Math.hypot(b[0] - a[0], b[1] - a[1]) < 6) return;     // a click is no arrow and no box
+  if (!view) { statusEl.textContent = 'The editor did not answer. Try again.'; return; }
+  const toMap = p => [Math.round(p[0] / view.scale - view.translate.x), Math.round(p[1] / view.scale - view.translate.y)];
+  want = {kind, a: toMap(a), b: toMap(b), color: PENS[pen]};
+  setTool('select');
+  send({action: 'invokeAction', actionName: ADD[kind]});
+};
+function put(c, w) {          // moves what the editor added to where the person dragged it
+  const g = c.querySelector(':scope > mxGeometry'), doc = c.ownerDocument;
+  const look = 'html=1;strokeWidth=3;fontSize=' + FONT_SIZE + ';fontColor=' + w.color + ';';
+  const set = o => { for (const k in o) g.setAttribute(k, o[k]); };
+  if (w.kind === 'arrow') {
+    c.setAttribute('style', 'endArrow=classic;rounded=0;strokeColor=' + w.color + ';' + look);
+    c.removeAttribute('source'); c.removeAttribute('target');
+    g.innerHTML = '';
+    for (const [p, as] of [[w.a, 'sourcePoint'], [w.b, 'targetPoint']]) {
+      const pt = doc.createElement('mxPoint');
+      pt.setAttribute('x', p[0]); pt.setAttribute('y', p[1]); pt.setAttribute('as', as);
+      g.appendChild(pt);
+    }
+  } else if (w.kind === 'box') {
+    c.setAttribute('style', 'rounded=0;whiteSpace=wrap;fillColor=none;strokeColor=' + w.color + ';' + look);
+    set({x: Math.min(w.a[0], w.b[0]), y: Math.min(w.a[1], w.b[1]), width: Math.abs(w.b[0] - w.a[0]), height: Math.abs(w.b[1] - w.a[1])});
+  } else {
+    c.setAttribute('style', recolor(c.getAttribute('style') || '', w.color));
+    set({x: w.a[0], y: Math.round(w.a[1] - num(g, 'height') / 2)});
+  }
+}
+const num = (e, a) => parseFloat(e && e.getAttribute(a)) || 0;
+// Select always ends drawing, so Freehand first selects and then switches drawing on: the two
+// buttons say what happens whatever the editor was doing before.
+function setTool(t) {
+  tool = t;
+  send({action: 'invokeAction', actionName: 'selectTool'});
+  if (t === 'freehand') send({action: 'invokeAction', actionName: 'insertFreehand'});
+  sheet.style.display = /arrow|box|text/.test(t) ? 'block' : 'none';
+  sheet.innerHTML = ''; from = null;
+  for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === t);
+  ed.contentWindow.focus();
+}
+function setPen(p) {
+  pen = p;
+  for (const b of document.querySelectorAll('[data-pen]')) b.classList.toggle('on', b.dataset.pen === p);
+}
 const who = a => a === 'human' ? 'you' : 'Claude';
 const name = n => 'v' + String(n).padStart(3, '0');
 
@@ -538,12 +712,13 @@ document.getElementById('fwd').onclick = () => step(1);
 async function load(n) {
   const v = await api('/api/version/' + n);
   send({action: 'load', xml: v.xml, autosave: 1, title: name(n) + '.drawio'});
+  known = new Set(cells(v.xml).map(e => e[0])); current = v.xml; placed = {}; want = null;
   loaded = n; dirty = false; offered = Math.max(offered, n);
-  verEl.textContent = name(n) + ' by ' + who(v.author);
+  verEl.textContent = name(n);
   statusEl.textContent = v.note ? '"' + v.note + '"' : '';
   hideNotice(); showLog();
 }
-function hideNotice() { notice.style.display = 'none'; document.body.classList.remove('note'); }
+function hideNotice() { notice.style.display = 'none'; }
 async function finishSave(png) {
   clearTimeout(timer);
   const xml = pending; pending = null;
@@ -551,7 +726,7 @@ async function finishSave(png) {
   try {
     const e = await api('/api/save', {xml, png, base: loaded});
     loaded = e.version; offered = e.version; dirty = false;
-    verEl.textContent = name(e.version) + ' by you';
+    verEl.textContent = name(e.version);
     statusEl.textContent = 'Saved. Claude can see it now.';
     send({action: 'status', message: 'Saved as ' + name(e.version), modified: false});
     await refresh();
@@ -560,8 +735,15 @@ async function finishSave(png) {
 window.addEventListener('message', ev => {
   if (ev.source !== ed.contentWindow || typeof ev.data !== 'string' || !ev.data) return;
   let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-  if (m.event === 'init') { ready = true; refresh(true); }
-  else if (m.event === 'autosave') { dirty = true; statusEl.textContent = 'Not saved yet. Press Ctrl+S or Save.'; }
+  if (m.event === 'configure') send({action: 'configure', config: EDITOR_CONFIG});
+  else if (m.event === 'init') { ready = true; refresh(true); }
+  else if (m.event === 'load') {
+    fit();
+    if (!started) { started = true; setTool('freehand'); }   // drawing is on from the start
+  }
+  else if (m.event === 'autosave') { dirty = true; statusEl.textContent = 'Not saved yet. Press Ctrl+S or Save.';
+    current = m.xml; colorNew(m.xml); }
+  else if (m.event === 'layout' && viewAnswer) viewAnswer(m);
   else if (m.event === 'save') {
     pending = m.xml; statusEl.textContent = 'Saving...';
     send({action: 'export', format: 'png', scale: 1.5, background: '#ffffff', spin: 'Saving'});
@@ -582,11 +764,22 @@ async function refresh(first) {
       ? 'Claude made ' + name(latest.version) + ' while you have unsaved changes.'
       : name(latest.version) + ' was saved elsewhere while you have unsaved changes.';
     document.getElementById('nload').onclick = () => load(latest.version);
-    notice.style.display = 'block'; document.body.classList.add('note');
+    notice.style.display = 'block';
   }
   showLog();
 }
 document.getElementById('nkeep').onclick = hideNotice;
+for (const b of document.querySelectorAll('[data-act]'))
+  b.onclick = () => { send({action: 'invokeAction', actionName: b.dataset.act}); ed.contentWindow.focus(); };
+document.getElementById('save').onclick = () => send({action: 'invokeAction', actionName: 'save'});
+document.getElementById('fit').onclick = () => fit();
+for (const b of document.querySelectorAll('[data-pen]')) b.onclick = () => setPen(b.dataset.pen);
+for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => setTool(b.dataset.tool);
+setPen('mine');
+addEventListener('keydown', e => {     // T types a text, also while this page has the keyboard and not the editor
+  if (e.key.toLowerCase() !== 't' || e.ctrlKey || e.metaKey || e.altKey || /SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  setTool('text');
+});
 pick.onchange = () => go(Number(pick.value));
 setInterval(() => refresh().catch(() => {}), 1500);
 </script></body></html>
