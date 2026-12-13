@@ -144,7 +144,10 @@ The helpers:
   expression with one group that captures the key. Get the keys from the place
   that defines them: `keys = list(p.find(file, pattern))`. Use this whenever
   several places repeat a similar list; gaps and drift then show by themselves.
-- `p.note(text, inside=)` is a free piece of text.
+- `p.note(text, inside=)` is a free piece of text. Long lines wrap by
+  themselves. With `about=box` the note sits right under that box and
+  takes no room of its own in the row. Use `about=` whenever a note is about
+  one box; without it the note is placed like a box, in the order it was made.
 - `p.folder(name, inside=, direction=)` is a folder or package drawn as an
   area. Put folders inside folders and each box inside the folder it lives
   in. Use `direction="column"` for a folder's files; arrows then run through

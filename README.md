@@ -181,7 +181,7 @@ The tool is `skills/codemap/scripts/codemap.py`.
 | `p.tree(...)` | a file tree with only the entries you pick |
 | `p.area(...)` | a named container such as a layer or package |
 | `p.arrow(...)` | uses, depends, inherits, implements, has, owns |
-| `p.note(...)` | free text |
+| `p.note(...)` | free text; `about=box` puts it under that box |
 | `Sequence` | a sequence diagram with code attached to steps |
 | `Book` | several pages in one file, for the steps of a refactoring |
 | `removed(...)`, `added(...)` | a line that a step takes away or adds, red or green |

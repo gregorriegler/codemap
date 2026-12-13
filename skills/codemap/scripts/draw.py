@@ -25,6 +25,7 @@ import xml.etree.ElementTree as ET
 CHAR_W, ROW_H, HEAD_H = 7.3, 18, 52
 GAP, AREA_PAD, AREA_HEAD, ROW_GAP, LANE_H, FOLDER_GAP = 28, 20, 36, 90, 24, 110
 MONO = "Courier New,monospace"
+NOTE_CHARS, NOTE_GAP = 64, 6
 COLORS = {"keyword": "#cf222e", "builtin": "#0550ae", "string": "#0a3069",
           "comment": "#6e7781", "number": "#0550ae", "focus": "#bc4c00"}
 
@@ -170,6 +171,21 @@ class Thing:
         self.row = 0
         self.band = self.bands = 0   # the row inside its area this thing sits in; the row an area is filling
         self.rows = {}               # key (line number, file path, ...) -> height of that row inside the box
+        self.about, self.notes = None, []   # a note about a box sits under it, in the box's own slot
+
+    @property
+    def slot_w(self):
+        return max([self.w] + [n.w for n in self.notes])
+
+    @property
+    def slot_h(self):
+        return self.h + sum(NOTE_GAP + n.h for n in self.notes)
+
+    def place_notes(self):
+        y = self.y + self.h
+        for n in self.notes:
+            n.x, n.y = self.x, y + NOTE_GAP
+            y = n.y + n.h
 
     def line(self, key):
         """One row of this box as the end of an arrow: a line number of a code box,
@@ -385,13 +401,21 @@ class Picture:
         t.rows = {k: (_row_y(i), 10 + a * CHAR_W, 10 + b * CHAR_W) for k, (i, a, b) in row_of.items()}
         return t
 
-    def note(self, text, inside=None, color="#555555"):
-        """A free piece of text, placed like a box."""
-        parts = text.split("\n")
+    def note(self, text, inside=None, color="#555555", about=None):
+        """A free piece of text. Long lines wrap at NOTE_CHARS. With about=box the note
+        sits right under that box and takes no room of its own in the row; otherwise it
+        is placed like a box, in the order it was made."""
+        parts = [w for l in text.split("\n") for w in (textwrap.wrap(l, NOTE_CHARS) or [""])]
         label = '<div style="padding:6px 8px;font-family:Helvetica;font-size:13px;color:%s">%s</div>' % (
             color, "<br>".join(html.escape(l) for l in parts))
         style = "text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;spacing=0;overflow=hidden;"
-        return self._add(parts[0][:30], label, style, max(len(l) for l in parts) * 7 + 24, len(parts) * 18 + 14, inside)
+        if about is not None:
+            inside = about.parent
+        t = self._add(parts[0][:30], label, style, max(len(l) for l in parts) * 7 + 24, len(parts) * 18 + 14, inside)
+        if about is not None:
+            t.about, t.row, t.band = about, about.row, about.band
+            about.notes.append(t)
+        return t
 
     def box(self, title, role="", inside=None, fill="#ffffff", stereotype=None, width=None):
         """An object with a name and its role in one line, without code.
@@ -605,20 +629,22 @@ class Picture:
             self._size(c, lanes)
         x = y = top = AREA_PAD               # top: where the current row of a row area starts
         wide = high = 0
-        for i, c in enumerate(t.children):
-            nxt = t.children[i + 1] if i + 1 < len(t.children) else None
+        flow = [c for c in t.children if c.about is None]
+        for i, c in enumerate(flow):
+            nxt = flow[i + 1] if i + 1 < len(flow) else None
             gap = FOLDER_GAP if nxt is not None and (c.is_area or nxt.is_area) else GAP   # room for arrows between folders
             if t.direction == "column":
                 c.x, c.y = AREA_PAD, AREA_HEAD + y
-                y += c.h + GAP
-                wide, high = max(wide, c.w), y - GAP
+                y += c.slot_h + GAP
+                wide, high = max(wide, c.slot_w), y - GAP
             else:
-                if i and c.band != t.children[i - 1].band:
-                    top = high + ROW_GAP + lanes.get((t, t.children[i - 1].band), 0) * LANE_H
+                if i and c.band != flow[i - 1].band:
+                    top = high + ROW_GAP + lanes.get((t, flow[i - 1].band), 0) * LANE_H
                     x = AREA_PAD
                 c.x, c.y = x, AREA_HEAD + top
-                x += c.w + gap
-                wide, high = max(wide, x - gap - AREA_PAD), max(high, top + c.h)
+                x += c.slot_w + gap
+                wide, high = max(wide, x - gap - AREA_PAD), max(high, top + c.slot_h)
+            c.place_notes()
         t.w = max(t.min_w, wide + 2 * AREA_PAD + (30 if t.direction == "column" else 0))
         t.h = AREA_HEAD + high + AREA_PAD + (0 if t.direction == "column" else 0)
         if not t.children:
@@ -637,11 +663,13 @@ class Picture:
         y = 120
         for row in sorted({t.row for t in self.top}):
             x, tall = 40, 0
-            for t in [t for t in self.top if t.row == row]:
+            for t in [t for t in self.top if t.row == row and t.about is None]:
                 t.x, t.y = x, y
-                self._place(t, 0, 0)
-                x += t.w + 60
-                tall = max(tall, t.h)
+                t.place_notes()
+                for placed in [t] + t.notes:
+                    self._place(placed, 0, 0)
+                x += t.slot_w + 60
+                tall = max(tall, t.slot_h)
             y += tall + ROW_GAP + lanes.get((None, row), 0) * LANE_H
         return lanes
 
