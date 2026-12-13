@@ -24,10 +24,27 @@ CHAR_W, ROW_H, HEAD_H = 7.3, 18, 52
 GAP, AREA_PAD, AREA_HEAD, ROW_GAP, LANE_H, FOLDER_GAP = 28, 20, 36, 90, 24, 110
 MONO = "Courier New,monospace"
 COLORS = {"keyword": "#cf222e", "builtin": "#0550ae", "string": "#0a3069",
-          "comment": "#6e7781", "number": "#0550ae", "focus": "#8250df"}
+          "comment": "#6e7781", "number": "#0550ae", "focus": "#bc4c00"}
 
 # status -> (line color, fill color): what a step of a refactoring does to a thing
-STATUS = {"added": ("#1a7f37", "#dafbe1"), "changed": ("#9a6700", "#fff8c5"), "removed": ("#cf222e", "#ffebe9")}
+# The only colors with a meaning. Green: added. Red: removed. Orange: look here, this is what we talk about.
+STATUS = {"added": ("#1a7f37", "#dafbe1"), "removed": ("#cf222e", "#ffebe9"), "look": ("#bc4c00", "#ffe8cc")}
+LEGEND = (("added", "added"), ("removed", "removed"), ("look", "look here"))
+
+
+def _status(status):
+    if status not in STATUS:
+        raise ValueError("status must be one of: " + ", ".join(STATUS))
+    return STATUS[status]
+
+
+def _diff_look(line):
+    """Inline style for a line made with removed() or added()."""
+    status = getattr(line, "status", None)
+    if not status:
+        return ""
+    ink, fill = STATUS[status]
+    return "background:%s;color:%s%s;" % (fill, ink, ";text-decoration:line-through" if status == "removed" else "")
 
 
 class _Diff(str):
@@ -173,18 +190,21 @@ class Picture:
         """`root` is the folder that `file=` paths in code boxes are relative to."""
         self.title, self.subtitle, self.root = title, subtitle, root
         self.things, self.top, self.arrows, self._ids = [], [], [], set()
-        self._row, self._marked = 0, False
+        self._row, self._used = 0, set()
 
     # -- boxes: code box, plain box, class box, area
 
     def code(self, title, role="", file=None, lines=None, text=None, inside=None,
-             focus=None, mark=(), numbers=True, fill="#ffffff", width=None):
+             focus=None, mark=(), numbers=True, fill="#ffffff", width=None, removed=(), added=()):
         """A box that shows code under a title and a one-line role.
 
         file, lines   read lines (first, last), counted from 1, from a file under root
         text          or give the code yourself (a string)
         focus         regular expression; matching names are shown in the focus color
-        mark          line numbers to give a soft yellow background
+        mark          line numbers to point at: orange background, "look here"
+        removed       line numbers that a step takes away: red and struck through
+        added         line numbers that a step adds: green
+                      (with text=, lines count from 1; put the old lines above the new ones)
         numbers       show line numbers (only when the code comes from a file)
         """
         first = 1
@@ -208,7 +228,11 @@ class Picture:
         for i, (plain, rich) in enumerate(zip(code, colored)):
             n = first + i
             num = '<span style="color:#afb8c1">%4d  </span>' % n if numbers else ""
-            bg = "background:#fff8c5;" if n in mark else ""
+            bg = ""
+            for status, numbers_of in (("look", mark), ("removed", removed), ("added", added)):
+                if n in numbers_of:
+                    bg = "background:%s;%s" % (STATUS[status][1], "text-decoration:line-through;" if status == "removed" else "")
+                    self._used.add(status)
             rows.append('<div style="height:%dpx;line-height:%dpx;white-space:pre;padding-left:8px;%s">%s%s</div>'
                         % (ROW_H, ROW_H, bg, num, rich))
         sub = " · ".join(x for x in (role, where) if x)
@@ -330,11 +354,11 @@ class Picture:
                 style = "font-weight:bold;" if nodes[k] else ""
                 if k in new_set:
                     style += "color:%s;" % STATUS["added"][0]
+                    self._used.add("added")
                     name += "   (added)"
-                    self._marked = True
                 elif k in gone_set:
                     style += "color:%s;text-decoration:line-through;" % STATUS["removed"][0]
-                    self._marked = True
+                    self._used.add("removed")
                 elif focus_re and focus_re.search(k[-1]):
                     style += "color:%s;font-weight:bold;" % COLORS["focus"]
                 row_of["/".join(k)] = (len(rows), len(branch), len(branch + name) + (1 if nodes[k] else 0))
@@ -368,13 +392,19 @@ class Picture:
 
     def box(self, title, role="", inside=None, fill="#ffffff", stereotype=None, width=None):
         """An object with a name and its role in one line, without code.
-        `stereotype` adds a UML marker such as "interface" or "protocol"."""
+        `stereotype` adds a UML marker such as "interface" or "protocol".
+        For a refactoring step, `role` can be a list: [removed("old role"), added("new role")]."""
         head = "«%s»<br>" % html.escape(stereotype) if stereotype else ""
+        roles = [role] if isinstance(role, str) else list(role)
+        roles = [r for r in roles if r]
+        for r in roles:
+            if getattr(r, "status", None):
+                self._used.add(r.status)
+        sub = "".join('<br><span style="color:#555;font-size:12px;%s">%s</span>' % (_diff_look(r), html.escape(r)) for r in roles)
         label = ('<div style="padding:8px 10px;font-family:Helvetica">%s<b style="font-size:14px">%s</b>%s</div>'
-                 % (head, html.escape(title),
-                    '<br><span style="color:#555;font-size:12px">%s</span>' % html.escape(role) if role else ""))
-        w = max(_text_w(title, 8.6), _text_w(role, 6.4), 120, width or 0)
-        h = 36 + (18 if role else 0) + (18 if stereotype else 0)
+                 % (head, html.escape(title), sub))
+        w = max([_text_w(title, 8.6), 120, width or 0] + [_text_w(r, 6.4) for r in roles])
+        h = 36 + 18 * len(roles) + (18 if stereotype else 0)
         style = ("rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;overflow=hidden;"
                  "fillColor=%s;strokeColor=#343a40;" % fill)
         return self._add(title, label, style, w, h, inside)
@@ -390,14 +420,11 @@ class Picture:
         head = ('<div style="padding:6px 10px;text-align:center;font-family:Helvetica">%s<b style="font-size:14px">%s</b></div>'
                 % ('<span style="font-size:12px">«%s»</span><br>' % html.escape(stereotype) if stereotype else "", title))
         def part(members):
-            def look(m):
-                status = getattr(m, "status", None)
-                if not status:
-                    return ""
-                line, fill = STATUS[status]
-                return ";background:%s;color:%s%s" % (fill, line, ";text-decoration:line-through" if status == "removed" else "")
-            rows = "".join('<div style="height:%dpx;line-height:%dpx;white-space:pre%s">%s</div>'
-                           % (ROW_H, ROW_H, look(m), html.escape(m)) for m in members)
+            for m in members:
+                if getattr(m, "status", None):
+                    self._used.add(m.status)
+            rows = "".join('<div style="height:%dpx;line-height:%dpx;white-space:pre;%s">%s</div>'
+                           % (ROW_H, ROW_H, _diff_look(m), html.escape(m)) for m in members)
             return ('<div style="border-top:1px solid #343a40;padding:4px 10px;min-height:8px;'
                     'font-family:Helvetica;font-size:12px">%s</div>' % rows)
         label = head + part(fields) + part(methods)
@@ -419,13 +446,14 @@ class Picture:
         return t
 
     def mark(self, things, status):
-        """Color boxes for one step of a refactoring: status is "added", "changed" or "removed".
-        `things` is one box or a list of boxes. Arrows take status= directly."""
-        line, fill = STATUS[status]
+        """Color whole boxes: "added" or "removed" for a refactoring step, "look" to point
+        at what the picture is about. A box that only partly changes stays as it is and
+        shows removed and added lines inside. `things` is one box or a list. Arrows take status=."""
+        line, fill = _status(status)
         for t in things if isinstance(things, (list, tuple)) else [things]:
             t.style = re.sub(r"fillColor=[^;]*;|strokeColor=[^;]*;", "", t.style)
             t.style += "fillColor=%s;strokeColor=%s;strokeWidth=3;%s" % (fill, line, "dashed=1;" if status == "removed" else "")
-        self._marked = True
+        self._used.add(status)
 
     def folder(self, name, inside=None, direction="row"):
         """A folder or package as an area. Put folders inside folders, and boxes inside
@@ -449,7 +477,8 @@ class Picture:
         if kind not in ARROWS:
             raise ValueError("kind must be one of: " + ", ".join(ARROWS))
         if status:
-            color, self._marked = STATUS[status][0], True
+            color = _status(status)[0]
+            self._used.add(status)
         sa = (source.dy, source.x1, source.x2) if isinstance(source, Anchor) else None
         ta = (target.dy, target.x1, target.x2) if isinstance(target, Anchor) else None
         source = source.thing if isinstance(source, Anchor) else source
@@ -492,11 +521,9 @@ class Picture:
         head = '<b style="font-size:24px">%s</b>' % html.escape(self.title)
         if self.subtitle:
             head += '<br><span style="color:#555;font-size:14px">%s</span>' % html.escape(self.subtitle)
-        if self._marked:
-            head += ('<br><span style="font-size:13px"><span style="color:%s">&#9632; added</span>'
-                     ' &nbsp; <span style="color:%s">&#9632; changed</span>'
-                     ' &nbsp; <span style="color:%s">&#9632; removed</span></span>'
-                     % (STATUS["added"][0], STATUS["changed"][0], STATUS["removed"][0]))
+        if self._used:
+            head += '<br><span style="font-size:13px">%s</span>' % " &nbsp; ".join(
+                '<span style="color:%s">&#9632; %s</span>' % (STATUS[k][0], words) for k, words in LEGEND if k in self._used)
         _cell(root, "title", head, "text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;",
               40, 20, max(600, _text_w(self.subtitle, 7.5), _text_w(self.title, 14)), 90)
         for t in self.things:
@@ -937,7 +964,7 @@ class Book:
         today = book.page("Today", "six places name the events")      # a Picture
         ...
         step = book.page("Step 1: bus delivers to base-class handlers")
-        step.mark(bus, "changed")
+        step.mark(new_class, "added")
         book.save("plan.drawio")
 
     Make the same boxes in the same order on every page, so they keep their

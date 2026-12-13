@@ -1,6 +1,6 @@
 import sys
 sys.path.insert(0, "skills/codemap/scripts")  # run from the repo root
-from draw import Book
+from draw import Book, removed, added
 
 book = Book(root="../simple-agent/simple_agent")
 PAGES = [
@@ -18,6 +18,15 @@ def publish(self, event: AgentEvent) -> None:
         for handler in list(self._handlers.get(event_type, [])):
             handler(event)
 """
+PUBLISH_DIFF = """
+def publish(self, event: AgentEvent) -> None:
+    event_type = type(event)
+    for handler in list(self._handlers.get(event_type, [])):
+        handler(event)
+    for event_type in type(event).__mro__:
+        for handler in list(self._handlers.get(event_type, [])):
+            handler(event)
+"""
 NOTES = {
     2: "To decide: today 6 events are not logged. After this step all 18 are.",
     3: "14 of 18 events get  persisted = True.  The other 4 stay unsaved, as today.",
@@ -28,30 +37,29 @@ for i, (title, sub) in enumerate(PAGES):
     step = i if 1 <= i <= 5 else None          # which step this page shows, if any
     done = lambda k: i > k or i == 6           # is step k finished before this page?
     p = book.page(title, sub)
+    def role(k, old, new):                     # the role line of a box that step k changes
+        return [removed(old), added(new)] if i == k else (new if i > k else old)
     app = p.area("Application", note="simple_agent/application")
-    events = p.box("events.py", "18 event classes" + ("; each says if it is saved" if i >= 3 else ""), inside=app, fill="#fff9db", width=340)
-    ser = p.box("EventSerializer", "reads the fields of the dataclass" if i >= 4 else "to_dict and from_dict each name 15 events", inside=app, width=300)
+    events = p.box("events.py", ["18 event classes", added("each says if it is saved") if i == 3 else ("each says if it is saved" if i > 3 else "")], inside=app, width=340)
+    ser = p.box("EventSerializer", role(4, "to_dict and from_dict each name 15 events", "reads the fields of the dataclass"), inside=app, width=300)
     if i == 0:
         bus = p.code("SimpleEventBus.publish()", "calls handlers of the exact class only", "application/event_bus.py", (31, 34), inside=app, mark=(32,), width=560)
+    elif i == 1:
+        bus = p.code("SimpleEventBus.publish()", "also calls handlers of base classes (proposed)", text=PUBLISH_DIFF, inside=app, width=560,
+                     removed=(2, 3, 4), added=(5, 6, 7))
     else:
-        bus = p.code("SimpleEventBus.publish()", "also calls handlers of base classes (proposed)", text=NEW_PUBLISH, inside=app, width=560)
+        bus = p.code("SimpleEventBus.publish()", "also calls handlers of base classes", text=NEW_PUBLISH, inside=app, width=560)
     p.new_row()
     inf = p.area("Infrastructure", note="simple_agent/infrastructure")
     tabs = p.box("AgentTabs.handle_event()", "draws each event in the agent's tab", inside=inf, width=280)
-    ui = p.box("subscribe_events(): UI", "subscribes once to AgentEvent" if i >= 5 else "subscribes 17 event classes", inside=inf, width=280)
-    save = p.box("subscribe_persistence()", "subscribes once, asks event.persisted" if i >= 3 else "subscribes 14 event classes", inside=inf, width=280)
-    log = p.box("subscribe_events(): logging", "subscribes once to AgentEvent" if i >= 2 else "subscribes 12 event classes", inside=inf, width=280)
+    ui = p.box("subscribe_events(): UI", role(5, "subscribes 17 event classes", "subscribes once to AgentEvent"), inside=inf, width=280)
+    save = p.box("subscribe_persistence()", role(3, "subscribes 14 event classes", "subscribes once, asks event.persisted"), inside=inf, width=280)
+    log = p.box("subscribe_events(): logging", role(2, "subscribes 12 event classes", "subscribes once to AgentEvent"), inside=inf, width=280)
     # the arrows that this refactoring is about: who names the event classes
     for k, box, label in ((2, log, "names 12 of 18"), (3, save, "names 14 of 18"), (4, ser, "names 15 of 18, twice"), (5, ui, "names 17 of 18")):
         if not done(k):
             p.arrow(box, events, label, "depends", status="removed" if step == k else None)
     p.arrow(tabs, events, "names 17 of 18", "depends")
-    # what this step touches
-    if step == 1: p.mark(bus, "changed")
-    if step == 2: p.mark(log, "changed")
-    if step == 3: p.mark([save, events], "changed")
-    if step == 4: p.mark(ser, "changed")
-    if step == 5: p.mark(ui, "changed")
     if step in NOTES:
         p.new_row()
         p.note(NOTES[step])

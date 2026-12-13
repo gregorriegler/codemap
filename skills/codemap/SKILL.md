@@ -65,6 +65,13 @@ Do not label things as good or bad.
   No arrow or highlight may refer to something the map does not show. If the
   code has no named definition (a plain callable, for example), give it its
   own box and say so.
+- Three colors have a meaning, and nothing else may use them. Orange says
+  "look here, this is what we are talking about". Green is added, red is
+  removed. Before proposing any change, draw what exists and point at the
+  problem in orange: `mark=` for code lines, `p.mark(box, "look")` for a
+  box, `status="look"` for an arrow, and one orange `p.note(...,
+  color="#bc4c00")` that says it in a sentence. Orange points, it does not
+  judge.
 - Prefer real code over summaries. When several places do a similar thing, put
   their code side by side and align matching lines row by row, leaving visible
   gaps where one place lacks a line the others have.
@@ -105,8 +112,10 @@ The helpers:
 - `p.code(title, role, file=, lines=(first, last), inside=)` is a box with real
   code and line numbers. `text=` takes code you supply instead of a file.
   `focus=` is a regular expression for the names the picture is about (one
-  name at a time, shown in purple). `mark=` is a tuple of line numbers to
-  give a yellow background.
+  name at a time, shown in orange). `mark=` is a tuple of line numbers to
+  point at, with an orange background. For a refactoring step, `removed=`
+  and `added=` are tuples of line numbers shown red and struck through, or
+  green; with `text=` the lines count from 1.
 - `p.box(title, role, inside=, stereotype=)` is an object without code.
 - `p.cls(name, fields, methods, inside=, stereotype=, abstract=)` is a UML
   class box with divider lines. Members are UML text such as
@@ -174,7 +183,7 @@ bottom of the editor.
     for title, sub in pages:
         p = book.page(title, sub)          # a Picture; use all the helpers above
         ...
-        p.mark(box, "changed")             # "added", "changed" or "removed" in this step
+        p.mark(box, "added")               # a whole box: "added" or "removed" in this step
         p.arrow(a, b, "names 12", "depends", status="removed")
     book.save("/tmp/plan.drawio")
 
@@ -186,7 +195,10 @@ whole change by itself, like a code diff: the user must never have to
 remember the previous page. Inside a box, keep the old line in red and struck
 through, and put the new line in green right below it:
 `p.cls("Bus", [], [removed("+ subscribe(type, fn)"), added("+ subscribe(type, handler)")])`,
-with `from draw import Book, removed, added`. Put open decisions and
+with `from draw import Book, removed, added`. The same works for the role of
+a box, `p.box("Logger", [removed("subscribes 12 classes"), added("subscribes once")])`,
+and for code with `removed=` and `added=` line numbers. Color a whole box
+only when the whole box is added or removed. Put open decisions and
 behavior changes of a step in a `p.note(...)` on that page.
 `examples/refactoring_steps.py` shows the pattern.
 

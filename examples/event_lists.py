@@ -8,7 +8,8 @@ ev = r"\w+Event\b"
 keys = list(p.find("application/events.py", r"^class (\w+Event)\(AgentEvent\)"))
 app = p.area("Application", note="simple_agent/application")
 inf = p.area("Infrastructure", note="simple_agent/infrastructure")
-src = p.aligned("events.py", "defines every event class", keys, "application/events.py", r"^class (\w+Event)\(AgentEvent\)", inside=app, focus=ev, fill="#fff9db")
+src = p.aligned("events.py", "defines every event class", keys, "application/events.py", r"^class (\w+Event)\(AgentEvent\)", inside=app, focus=ev)
+p.mark(src, "look")
 ser = "application/event_serializer.py"
 sub = "infrastructure/subscribe_events.py"
 places = [

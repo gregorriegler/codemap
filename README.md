@@ -114,7 +114,9 @@ step next to it.
 ![A sequence](docs/sequence.png)
 
 **A refactoring as a flip book.** One page per small step, from "Today" to
-"Target". What a step touches is colored.
+"Target". Each page shows its change like a code diff: green is added, red is
+removed. Orange is kept for "look here", to point at a problem before
+anything changes.
 
 ![One step of a refactoring](docs/refactoring-step.png)
 
