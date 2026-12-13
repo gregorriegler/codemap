@@ -181,7 +181,10 @@ bottom of the editor.
 Rules for a flip book: every step is small and leaves the system working.
 Make the same boxes in the same order on every page and give them a fixed
 `width=`, so that nothing jumps when flipping. A thing that goes away is red
-on the page of its step and absent afterwards. Put open decisions and
+on the page of its step and absent afterwards. Every page must show its
+whole change by itself, like a code diff: the user must never have to
+remember the previous page. Inside a box, keep the old line in red and struck
+through, and put the new line in green right below it. Put open decisions and
 behavior changes of a step in a `p.note(...)` on that page.
 `examples/refactoring_steps.py` shows the pattern.
 
