@@ -1,12 +1,20 @@
 ---
 name: codemap
-description: Discuss code design with the user through an editable picture. Use when the user wants to see, sketch, or agree on the structure of code (objects, roles, dependencies, flows, a design problem, a target design), or says "draw it", "show me", "map this", or "codemap".
+description: Discuss code design with the user through an editable picture. Use when the user wants to see, sketch, or agree on the structure of code (objects, roles, dependencies, flows, a design problem, a target design), or says "draw it", "show me", "map this", or "codemap". Also use it without being asked when your own answer about design or architecture would relate three or more classes, functions or files by name.
 ---
 
 # codemap: talk about code through a picture
 
 The picture is called a **code map**: drawn for one question, showing real
 code as evidence, with whatever boxes and arrows that question needs.
+
+Text about design leans on names: this class calls that function in that
+file. The user often does not have those names in their head, and then the
+paragraph does not help them. The picture gives them the context: every name
+is shown where it lives, with its code and its relations. So when you are
+about to explain design in a text that relates three or more named things,
+draw it instead, also when the user did not ask for a picture. Two sentences
+about one thing stay text.
 
 You draw a draw.io picture of the code. The user edits it in the draw.io editor
 in their browser and saves. You read what they changed and answer with a new
