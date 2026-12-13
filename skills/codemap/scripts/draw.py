@@ -252,7 +252,7 @@ class Picture:
                 if n in numbers_of:
                     bg = "background:%s;%s" % (STATUS[status][1], "text-decoration:line-through;" if status == "removed" else "")
                     self._used.add(status)
-            rows.append('<div style="height:%dpx;line-height:%dpx;white-space:pre;padding-left:8px;%s">%s%s</div>'
+            rows.append('<div style="height:%dpx;line-height:%dpx;white-space:pre;margin:0 1px;padding-left:7px;%s">%s%s</div>'
                         % (ROW_H, ROW_H, bg, num, rich))
         sub = " · ".join(x for x in (role, where) if x)
         label = (_head(title, sub, border=True) +
@@ -304,7 +304,7 @@ class Picture:
         out = []
         for hit, rich in zip(shown, colored):
             if hit is None:
-                out.append('<div style="height:%dpx;background:repeating-linear-gradient(-45deg,#ffffff 0 5px,'
+                out.append('<div style="height:%dpx;margin:0 1px;background:repeating-linear-gradient(-45deg,#ffffff 0 5px,'
                            '#dee2e6 5px 6px);background-color:#e9ecef"></div>' % ROW_H)
                 continue
             num = '<span style="color:#afb8c1">%4d  </span>' % hit[0] if numbers else ""
