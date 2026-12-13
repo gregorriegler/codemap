@@ -157,20 +157,6 @@ line number.
 
 ![Aligned lists](docs/aligned-lists.png)
 
-## Commands
-
-The tool is `skills/codemap/scripts/codemap.py`.
-
-    codemap.py put picture.drawio -m "note" --script draw_it.py
-    codemap.py wait              wait until the person saves, then report
-    codemap.py diff 1 3          what changed between two versions
-    codemap.py log               list all versions
-    codemap.py open              open the editor again
-    codemap.py serve             run the local server in the foreground
-    codemap.py stop              stop the local server
-
-`--dir` before the command picks another folder for the versions.
-
 ## The editor
 
 The picture fills the page and the tools sit on the right. What you add is
