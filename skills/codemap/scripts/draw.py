@@ -463,6 +463,10 @@ class Picture:
         the folder they live in."""
         return self.area("\U0001F4C1 " + name.rstrip("/") + "/", direction=direction, inside=inside)
 
+    def file(self, name, inside=None, direction="row"):
+        """A source file as an area. Put the boxes of everything that lives in that file inside it."""
+        return self.area("\U0001F4C4 " + name, direction=direction, inside=inside)
+
     def new_row(self, inside=None):
         """Start a new row: the next areas and loose boxes go below the current ones.
         With inside=, the next boxes of that area go below the ones it already has."""

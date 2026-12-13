@@ -61,6 +61,9 @@ Do not label things as good or bad.
   without the object it belongs to.
 - An overarching area (a layer, a package, a bounded context) appears once, as
   one container that holds its objects.
+- Things that live in the same file sit together inside one `p.file(...)`
+  container, so the picture shows that they share a file. A file with only
+  one box on the picture needs no container; the box header names the file.
 - Every box sits inside the area it belongs to. A box for a file in
   `application/` goes inside the Application area. No box floats outside.
 - Whatever the map highlights or points at is also shown where it is defined.
@@ -142,6 +145,8 @@ The helpers:
   `added=` and `removed=` show a proposed layout: paths that would be added (green)
   or go away (red, struck through). Use it whenever the question touches where
   code lives, because folders and packages are something to agree on too.
+- `p.file(name, inside=, direction=)` is a source file drawn as an area. Put
+  the boxes of two or more things from the same file inside it.
 - `p.area(name, note=, direction="row"|"column")` is a container. Make each
   area once.
 - `p.arrow(source, target, label, kind=)` with kind `uses`, `depends`,
