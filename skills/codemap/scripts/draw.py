@@ -17,6 +17,7 @@ starts a new row. Boxes inside an area are placed in a row, or a column with
 Standard library only. Code is colored with Pygments when it is installed,
 and with a simple built-in colorer when it is not.
 """
+import itertools
 import html, os, re, textwrap
 import xml.etree.ElementTree as ET
 
@@ -814,10 +815,39 @@ class Picture:
         for row, users in gaps.items():
             bottom = max(x.ay + x.h for x in self.top if x.row == row)
             users.sort(key=lambda p: abs(p["xs"][0] - p["xs"][1]))
+            users = _fewest_crossings(users)
             for k, p in enumerate(users):
                 y = bottom + 34 + k * LANE_H
                 p["lane"], p["points"] = k, [(p["xs"][0], y), (p["xs"][1], y)]
         return plans
+
+def _fewest_crossings(users):
+    """Order the arrows of one gap, top lane first, so that as few as possible cross.
+    An arrow runs level in its lane. From there it reaches the upper row at some x and the
+    lower row at some x (an arrow between two boxes of the same row reaches the upper row
+    twice). Two arrows cross when an upright part of one meets the level part of the
+    other, and which of the two has the higher lane decides that."""
+    def shape(p):                        # (x of the parts going up, x of the parts going down, left, right)
+        a, (x1, x2) = p["arrow"], p["xs"]
+        if a["s"].row == a["t"].row:
+            ups, downs = (x1, x2), ()
+        elif a["s"].row < a["t"].row:
+            ups, downs = (x1,), (x2,)
+        else:
+            ups, downs = (x2,), (x1,)
+        return ups, downs, min(x1, x2) + 1, max(x1, x2) - 1
+    shapes = {id(p): shape(p) for p in users}
+    def crossings(order):
+        n = 0
+        for i, high in enumerate(order):
+            _, h_downs, h_left, h_right = shapes[id(high)]
+            for low in order[i + 1:]:
+                l_ups, _, l_left, l_right = shapes[id(low)]
+                n += sum(h_left < x < h_right for x in l_ups) + sum(l_left < x < l_right for x in h_downs)
+        return n
+    if len(users) < 2 or len(users) > 7 or crossings(users) == 0:
+        return users
+    return min(itertools.permutations(users), key=crossings)      # the first best keeps short spans near the row
 
 def _row_y(i):
     """Height of the middle of row i inside a box with a head and rows."""
