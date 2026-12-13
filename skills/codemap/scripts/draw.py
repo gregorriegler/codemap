@@ -726,8 +726,48 @@ class Picture:
         for (bid, side), users in slots.items():
             horiz = side in ("top", "bottom")
             users.sort(key=lambda u: (u[2].ax + u[2].w / 2) if horiz else (u[2].ay + u[2].h / 2))
+            end = users[0][1]
+            lo, size = (end.ax, end.w) if horiz else (end.ay, end.h)
+            # An arrow to a box that sits right above or below goes straight: both ends take the
+            # middle of the stretch the two boxes share. The other arrows spread out around it,
+            # in the order of where they come from, so that none has to cross it.
+            pinned = {}
+            for i, (p, _, other) in enumerate(users):
+                if horiz and p["sides"] in (("top", "bottom"), ("bottom", "top")) and not p.get("corridor"):
+                    a, b = max(end.ax, other.ax) + 12, min(end.ax + end.w, other.ax + other.w) - 12
+                    if b - a >= 60:                      # a short shared stretch is no reason to go straight
+                        pinned[i] = (a + b) / 2
+            last = None
+            for i in sorted(pinned):                     # keep straight arrows apart from each other
+                if last is not None and pinned[i] < last + 20:
+                    pinned[i] = last + 20
+                last = pinned[i]
+            def spread(pinned):
+                place, i = {}, 0
+                while i < len(users):
+                    if i in pinned:
+                        place[i] = pinned[i]
+                        i += 1
+                        continue
+                    j = i
+                    while j < len(users) and j not in pinned:
+                        j += 1
+                    left = pinned[i - 1] if i - 1 in pinned else lo
+                    right = pinned[j] if j in pinned else lo + size
+                    need = 24 * (j - i)
+                    if pinned and right - left < need + 24:
+                        return None                      # no room next to a straight arrow
+                    if i - 1 in pinned and right - left - 40 >= need:
+                        left += 40                       # keep clear of the straight arrow and its label
+                    if j in pinned and right - left - 40 >= need:
+                        right -= 40
+                    for k in range(i, j):                # the free arrows between two fixed places
+                        place[k] = left + (right - left) * (k - i + 1) / (j - i + 1)
+                    i = j
+                return place
+            place = spread(pinned) or spread({})
             for i, (p, end, other) in enumerate(users):
-                frac[(id(p), end.id, side)] = (i + 1) / (len(users) + 1)
+                frac[(id(p), end.id, side)] = min(max((place[i] - lo) / size, 0.04), 0.96)
         def port(p, end, side, row=None):
             if row is not None:      # the arrow touches the text of that row, not the edge of the box
                 dy, x1, x2 = row
