@@ -44,7 +44,7 @@ for i, (title, sub) in enumerate(PAGES):
     # the arrows that this refactoring is about: who names the event classes
     for k, box, label in ((2, log, "names 12 of 18"), (3, save, "names 14 of 18"), (4, ser, "names 15 of 18, twice"), (5, ui, "names 17 of 18")):
         if not done(k):
-            p.arrow(box, events, label, "depends", status="gone" if step == k else None)
+            p.arrow(box, events, label, "depends", status="removed" if step == k else None)
     p.arrow(tabs, events, "names 17 of 18", "depends")
     # what this step touches
     if step == 1: p.mark(bus, "changed")

@@ -27,7 +27,7 @@ COLORS = {"keyword": "#cf222e", "builtin": "#0550ae", "string": "#0a3069",
           "comment": "#6e7781", "number": "#0550ae", "focus": "#8250df"}
 
 # status -> (line color, fill color): what a step of a refactoring does to a thing
-STATUS = {"new": ("#1a7f37", "#dafbe1"), "changed": ("#9a6700", "#fff8c5"), "gone": ("#cf222e", "#ffebe9")}
+STATUS = {"added": ("#1a7f37", "#dafbe1"), "changed": ("#9a6700", "#fff8c5"), "removed": ("#cf222e", "#ffebe9")}
 
 
 class _Diff(str):
@@ -39,14 +39,14 @@ def removed(text):
     """A member line that goes away in this step: shown red and struck through.
     Use inside the fields or methods of `cls`, right above its `added(...)` line."""
     line = _Diff(text)
-    line.status = "gone"
+    line.status = "removed"
     return line
 
 
 def added(text):
     """A member line that this step adds: shown green."""
     line = _Diff(text)
-    line.status = "new"
+    line.status = "added"
     return line
 
 # kind -> draw.io style. "has" and "owns" put the diamond at the owner (the start).
@@ -281,7 +281,7 @@ class Picture:
         t.rows = {k: (_row_y(i), g, g + len(texts[i]) * CHAR_W) for i, k in enumerate(keys)}
         return t
 
-    def tree(self, title, role="", path=".", show=(), inside=None, focus=None, new=(), gone=(), fill="#ffffff"):
+    def tree(self, title, role="", path=".", show=(), inside=None, focus=None, added=(), removed=(), fill="#ffffff"):
         """A file tree that shows only the folders and files you pick, enough to
         convey what the layout looks like. Under each folder, a gray line says how
         many real entries were left out.
@@ -289,12 +289,12 @@ class Picture:
         path    the folder the tree starts at, relative to root
         show    the paths to show, relative to `path`; end a folder with "/"
         focus   regular expression; matching names are shown in the focus color
-        new     paths that do not exist yet (a proposal), shown in green
-        gone    paths that would go away, shown in red and struck through
+        added   paths that do not exist yet (a proposal), shown in green
+        removed paths that would go away, shown in red and struck through
         """
         base = os.path.join(self.root, path)
         nodes = {}                                   # path tuple -> is it a folder
-        for item in list(show) + list(new) + list(gone):
+        for item in list(show) + list(added) + list(removed):
             parts = tuple(x for x in item.strip("/").split("/") if x)
             for i in range(1, len(parts) + 1):
                 nodes[parts[:i]] = nodes.get(parts[:i], False) or i < len(parts) or item.endswith("/")
@@ -302,7 +302,7 @@ class Picture:
             if os.path.isdir(os.path.join(base, *parts)):
                 nodes[parts] = True
         norm = lambda items: {tuple(x for x in i.strip("/").split("/") if x) for i in items}
-        new_set, gone_set = norm(new), norm(gone)
+        new_set, gone_set = norm(added), norm(removed)
         focus_re = re.compile(focus) if focus else None
 
         def hidden(folder):
@@ -329,11 +329,11 @@ class Picture:
                 name = ("\U0001F4C1 " if nodes[k] else "") + k[-1] + ("/" if nodes[k] else "")
                 style = "font-weight:bold;" if nodes[k] else ""
                 if k in new_set:
-                    style += "color:%s;" % STATUS["new"][0]
-                    name += "   (new)"
+                    style += "color:%s;" % STATUS["added"][0]
+                    name += "   (added)"
                     self._marked = True
                 elif k in gone_set:
-                    style += "color:%s;text-decoration:line-through;" % STATUS["gone"][0]
+                    style += "color:%s;text-decoration:line-through;" % STATUS["removed"][0]
                     self._marked = True
                 elif focus_re and focus_re.search(k[-1]):
                     style += "color:%s;font-weight:bold;" % COLORS["focus"]
@@ -395,7 +395,7 @@ class Picture:
                 if not status:
                     return ""
                 line, fill = STATUS[status]
-                return ";background:%s;color:%s%s" % (fill, line, ";text-decoration:line-through" if status == "gone" else "")
+                return ";background:%s;color:%s%s" % (fill, line, ";text-decoration:line-through" if status == "removed" else "")
             rows = "".join('<div style="height:%dpx;line-height:%dpx;white-space:pre%s">%s</div>'
                            % (ROW_H, ROW_H, look(m), html.escape(m)) for m in members)
             return ('<div style="border-top:1px solid #343a40;padding:4px 10px;min-height:8px;'
@@ -419,12 +419,12 @@ class Picture:
         return t
 
     def mark(self, things, status):
-        """Color boxes for one step of a refactoring: status is "new", "changed" or "gone".
+        """Color boxes for one step of a refactoring: status is "added", "changed" or "removed".
         `things` is one box or a list of boxes. Arrows take status= directly."""
         line, fill = STATUS[status]
         for t in things if isinstance(things, (list, tuple)) else [things]:
             t.style = re.sub(r"fillColor=[^;]*;|strokeColor=[^;]*;", "", t.style)
-            t.style += "fillColor=%s;strokeColor=%s;strokeWidth=3;%s" % (fill, line, "dashed=1;" if status == "gone" else "")
+            t.style += "fillColor=%s;strokeColor=%s;strokeWidth=3;%s" % (fill, line, "dashed=1;" if status == "removed" else "")
         self._marked = True
 
     def folder(self, name, inside=None, direction="row"):
@@ -493,10 +493,10 @@ class Picture:
         if self.subtitle:
             head += '<br><span style="color:#555;font-size:14px">%s</span>' % html.escape(self.subtitle)
         if self._marked:
-            head += ('<br><span style="font-size:13px"><span style="color:%s">&#9632; new</span>'
-                     ' &nbsp; <span style="color:%s">&#9632; changes</span>'
-                     ' &nbsp; <span style="color:%s">&#9632; goes away</span></span>'
-                     % (STATUS["new"][0], STATUS["changed"][0], STATUS["gone"][0]))
+            head += ('<br><span style="font-size:13px"><span style="color:%s">&#9632; added</span>'
+                     ' &nbsp; <span style="color:%s">&#9632; changed</span>'
+                     ' &nbsp; <span style="color:%s">&#9632; removed</span></span>'
+                     % (STATUS["added"][0], STATUS["changed"][0], STATUS["removed"][0]))
         _cell(root, "title", head, "text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;",
               40, 20, max(600, _text_w(self.subtitle, 7.5), _text_w(self.title, 14)), 90)
         for t in self.things:

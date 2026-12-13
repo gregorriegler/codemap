@@ -11,8 +11,8 @@ SHOW = ["main.py", "agents/", "tools/",
         "infrastructure/textual/textual_app.py", "infrastructure/textual/widgets/agent_tabs.py"]
 today = p.tree("Today", "simple_agent", path="simple_agent", show=SHOW, focus=r"event")
 target = p.tree("An idea", "event code in a package of its own", path="simple_agent", show=SHOW, focus=r"event",
-                new=["application/events/", "application/events/events.py", "application/events/bus.py",
+                added=["application/events/", "application/events/events.py", "application/events/bus.py",
                      "application/events/serializer.py", "application/events/store.py"],
-                gone=["application/events.py", "application/event_bus.py", "application/event_serializer.py", "application/event_store.py"])
+                removed=["application/events.py", "application/event_bus.py", "application/event_serializer.py", "application/event_store.py"])
 p.arrow(today, target, "move", "uses")
 p.save("/tmp/tree.drawio")

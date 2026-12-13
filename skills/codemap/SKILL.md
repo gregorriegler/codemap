@@ -125,10 +125,10 @@ The helpers:
   the space between neighboring folders. Choose this over a tree when the
   relations between the files matter; choose the tree when only the layout
   matters.
-- `p.tree(title, role, path=, show=[...], focus=, new=[...], gone=[...])` is a
+- `p.tree(title, role, path=, show=[...], focus=, added=[...], removed=[...])` is a
   file tree. Pick a few folders and files that convey the layout; do not list
   everything. Each folder gets a gray "… N more" line for what was left out.
-  `new=` and `gone=` show a proposed layout: paths that would be added (green)
+  `added=` and `removed=` show a proposed layout: paths that would be added (green)
   or go away (red, struck through). Use it whenever the question touches where
   code lives, because folders and packages are something to agree on too.
 - `p.area(name, note=, direction="row"|"column")` is a container. Make each
@@ -174,8 +174,8 @@ bottom of the editor.
     for title, sub in pages:
         p = book.page(title, sub)          # a Picture; use all the helpers above
         ...
-        p.mark(box, "changed")             # "new", "changed" or "gone" in this step
-        p.arrow(a, b, "names 12", "depends", status="gone")
+        p.mark(box, "changed")             # "added", "changed" or "removed" in this step
+        p.arrow(a, b, "names 12", "depends", status="removed")
     book.save("/tmp/plan.drawio")
 
 Rules for a flip book: every step is small and leaves the system working.
