@@ -23,6 +23,10 @@ you can always step back.
 
 ## One round, in pictures
 
+![One round in the editor: the agent draws, you mark it up and save, the agent answers](docs/round.gif)
+
+The same round, step by step:
+
 **1. The agent draws.** Asked "who stores an event?", it reads the code and
 draws this: three class boxes for the structure, two boxes with the real code.
 
