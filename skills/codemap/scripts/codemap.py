@@ -590,6 +590,9 @@ function colorNew(xml) {
     if (!placed[key] && want && !!c.getAttribute('edge') === (want.kind === 'arrow')) { placed[key] = want; want = null; }
     if (placed[key]) put(c, placed[key]);      // also when a redo brings it back as the editor made it
     else c.setAttribute('style', recolor(c.getAttribute('style') || '', PENS[pen]));
+    // The editor puts the word "Text" into a new text and opens it for typing. The merge below would
+    // draw that word again under what the person types, so the new text starts empty.
+    if (/^text(;|$)/.test(c.getAttribute('style') || '') && c.getAttribute('value') === 'Text') c.setAttribute('value', '');
     changed = true;
   }
   known = new Set(cellsOf(doc).map(e => e[0]));      // what is undone and comes back counts as new again
